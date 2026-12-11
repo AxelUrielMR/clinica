@@ -3,29 +3,24 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { crearClienteSupabase } from "./supabase/server";
 
-/** Los valores del enum `public.rol` de la base de datos. */
-export type Rol = "admin" | "medico" | "enfermeria" | "recepcion";
-
-export const ROL_ETIQUETA: Record<Rol, string> = {
-  admin: "Dirección",
-  medico: "Médico",
-  enfermeria: "Enfermería",
-  recepcion: "Recepción",
-};
-
+/**
+ * El acceso es por zona, no por roles: cada cuenta es de una zona, salvo la
+ * de Dirección, que es general y ve todas.
+ */
 export type Sesion = {
   id: string;
   correo: string;
   nombre: string;
-  rol: Rol;
-  /** `slug` de la zona de la cuenta; null = admin (todas las zonas) */
+  /** Cuenta general de Dirección: ve todas las zonas */
+  direccion: boolean;
+  /** `slug` de la zona de la cuenta; null = Dirección */
   zona: string | null;
 };
 
 type FilaPerfil = {
   correo: string;
   nombre: string;
-  rol: Rol | null;
+  direccion: boolean;
   zona_slug: string | null;
   activo: boolean;
 };
@@ -36,8 +31,7 @@ type FilaPerfil = {
  */
 export function motivoSinAcceso(perfil: FilaPerfil | null) {
   if (!perfil || !perfil.activo) return "Esta cuenta está desactivada.";
-  if (!perfil.rol) return "Esta cuenta todavía no tiene rol asignado.";
-  if (perfil.rol !== "admin" && !perfil.zona_slug) {
+  if (!perfil.direccion && !perfil.zona_slug) {
     return "Esta cuenta todavía no tiene zona asignada.";
   }
   return null;
@@ -50,7 +44,7 @@ export async function leerPerfil(
 ) {
   const { data } = await supabase
     .from("perfiles")
-    .select("correo, nombre, rol, zona_slug, activo")
+    .select("correo, nombre, direccion, zona_slug, activo")
     .eq("id", id)
     .maybeSingle<FilaPerfil>();
   return data;
@@ -73,8 +67,8 @@ export const getSesion = cache(async (): Promise<Sesion | null> => {
     id,
     correo: perfil.correo,
     nombre: perfil.nombre || perfil.correo,
-    rol: perfil.rol!,
-    zona: perfil.rol === "admin" ? null : perfil.zona_slug,
+    direccion: perfil.direccion,
+    zona: perfil.direccion ? null : perfil.zona_slug,
   };
 });
 
@@ -85,12 +79,12 @@ export async function requerirSesion() {
   return sesion;
 }
 
-/** Admin ve todas las zonas; las demás cuentas, solo la suya. */
+/** Dirección ve todas las zonas; cada cuenta de zona, solo la suya. */
 export function puedeVerZona(sesion: Sesion, zona: string) {
-  return sesion.rol === "admin" || sesion.zona === zona;
+  return sesion.direccion || sesion.zona === zona;
 }
 
 /** A dónde va la cuenta al entrar. */
-export function inicioDe(sesion: Pick<Sesion, "rol" | "zona">) {
-  return sesion.rol === "admin" || !sesion.zona ? "/" : `/zonas/${sesion.zona}`;
+export function inicioDe(sesion: Pick<Sesion, "direccion" | "zona">) {
+  return sesion.direccion || !sesion.zona ? "/" : `/zonas/${sesion.zona}`;
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ZoneCosts } from "@/components/zonas/zone-costs";
 import { zones } from "@/lib/dashboard-data";
@@ -42,9 +42,13 @@ export default async function ZonaDetallePage({ params }: Props) {
         title={zone.name}
         actions={
           <>
-            <Button variant="secondary" icon="inventory_2">
+            <ButtonLink
+              href={`/vales/nuevo?zona=${zone.slug}`}
+              variant="secondary"
+              icon="inventory_2"
+            >
               Solicitar insumo
-            </Button>
+            </ButtonLink>
             {zone.scheduleLabel ? (
               <Button icon="add">{zone.scheduleLabel}</Button>
             ) : null}

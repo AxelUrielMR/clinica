@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { Icon } from "@/components/ui/icon";
-import { unreadNotifications, zones } from "@/lib/dashboard-data";
+import { zones } from "@/lib/dashboard-data";
 import { MobileNav } from "./mobile-nav";
+import { Notificaciones } from "./notificaciones";
+import { BotonCampana } from "./notificaciones-menu";
 import { SessionUserChip } from "./session-switcher";
 import { SidebarContent } from "./sidebar";
 import {
@@ -54,19 +56,10 @@ export function Topbar() {
           <ModuleRootOnly>{zoneSelector}</ModuleRootOnly>
         </Suspense>
 
-        <button
-          type="button"
-          aria-label={`Notificaciones, ${unreadNotifications} sin leer`}
-          className="relative inline-flex h-9 w-9 items-center justify-center rounded-control text-on-surface-variant transition-colors hover:bg-surface-container-low"
-        >
-          <Icon name="notifications" />
-          {unreadNotifications > 0 ? (
-            <span
-              className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-error"
-              aria-hidden="true"
-            />
-          ) : null}
-        </button>
+        {/* Lee la sesión: va dentro de Suspense */}
+        <Suspense fallback={<BotonCampana total={0} />}>
+          <Notificaciones />
+        </Suspense>
 
         <SessionUserChip
           zones={zones.map(({ slug, name, icon }) => ({ slug, name, icon }))}

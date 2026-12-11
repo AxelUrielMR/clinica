@@ -40,7 +40,7 @@ export async function iniciarSesion(
     return { error: `${motivo} Pide al administrador que la complete.`, correo };
   }
 
-  redirect(inicioDe({ rol: perfil!.rol!, zona: perfil!.zona_slug }));
+  redirect(inicioDe({ direccion: perfil!.direccion, zona: perfil!.zona_slug }));
 }
 
 export async function cerrarSesion() {

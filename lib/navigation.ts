@@ -12,6 +12,12 @@ export const NAV_ITEMS = [
   { href: "/", label: "Inicio", icon: "dashboard" },
   { href: "/zonas", label: "Zonas", icon: "domain" },
   {
+    href: "/vales",
+    label: "Vales de insumos",
+    icon: "receipt_long",
+    searchPlaceholder: "Buscar vale, paciente o insumo...",
+  },
+  {
     href: "/inventario",
     label: "Inventario",
     icon: "inventory_2",

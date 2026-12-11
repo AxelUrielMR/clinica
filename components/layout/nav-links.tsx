@@ -18,7 +18,7 @@ function isActive(pathname: string | null, href: string) {
 }
 
 /** Módulos que una zona ve, limitados a sus propios datos. */
-const ZONE_MODULES = ["/inventario", "/pacientes"];
+const ZONE_MODULES = ["/vales", "/inventario", "/pacientes"];
 
 /** Lista sin ruta activa: sirve de fallback mientras se resuelve la URL. */
 export function NavList({
@@ -61,7 +61,7 @@ export function NavList({
 
 /**
  * Menú con la ruta activa. Con sesión de zona quedan Inicio, la propia
- * zona y su inventario y pacientes; la Dirección ve todos los módulos.
+ * zona y sus vales, inventario y pacientes; la Dirección ve todos los módulos.
  */
 export function ActiveNavList({
   items,

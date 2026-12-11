@@ -29,6 +29,7 @@ export default function InicioPage() {
 
   const quickLinkHints: Record<string, string> = {
     "/zonas": `${zones.length} áreas activas`,
+    "/vales": "Solicitudes de las zonas",
     "/inventario": `${stockAlertCount} alertas`,
     "/proveedores": "Comparativa",
     "/pacientes": `${activePatients.count} activos`,
@@ -144,7 +145,7 @@ export default function InicioPage() {
         <h2 id="accesos-rapidos" className="text-title-md text-on-surface">
           Accesos rápidos
         </h2>
-        <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {NAV_ITEMS.filter((item) => item.href !== "/").map((item) => (
             <Link
               key={item.href}
