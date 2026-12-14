@@ -4,6 +4,7 @@ import { InventoryView } from "@/components/inventario/inventory-view";
 import { PageHeader } from "@/components/layout/page-header";
 import { requerirSesion } from "@/lib/auth";
 import { listarProductos } from "@/lib/inventario";
+import { listarVales } from "@/lib/vales";
 import { getVista } from "@/lib/vista";
 import { listarZonas } from "@/lib/zonas";
 
@@ -33,12 +34,14 @@ export default function InventarioPage() {
 async function Inventario() {
   const sesion = await requerirSesion();
 
-  let productos, zonas, vista;
+  let productos, zonas, vista, pendientes;
   try {
-    [productos, zonas, vista] = await Promise.all([
+    [productos, zonas, vista, pendientes] = await Promise.all([
       listarProductos(),
       listarZonas(),
       getVista(),
+      // Sin la tabla de pedidos, el inventario se muestra igual
+      listarVales({ estado: "pendiente" }).catch(() => []),
     ]);
   } catch (error) {
     return (
@@ -62,6 +65,10 @@ async function Inventario() {
       zonas={zonas}
       zonaActual={zonas.find((z) => z.slug === zona) ?? null}
       zonaFija={!sesion.direccion}
+      esDireccion={sesion.direccion}
+      pedidosPendientes={
+        zona ? pendientes.filter((v) => v.zona_slug === zona).length : pendientes.length
+      }
     />
   );
 }

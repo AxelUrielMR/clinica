@@ -17,7 +17,7 @@ function isActive(pathname: string | null, href: string) {
 }
 
 /** Módulos que una zona ve, limitados a sus propios datos. */
-const ZONE_MODULES = ["/vales", "/inventario", "/pacientes"];
+const ZONE_MODULES = ["/inventario", "/pacientes"];
 
 /** Lista sin ruta activa: sirve de fallback mientras se resuelve la URL. */
 export function NavList({
@@ -60,7 +60,8 @@ export function NavList({
 
 /**
  * Menú con la ruta activa. Con una zona (la de la cuenta, o la que
- * Dirección está viendo) quedan Inicio, esa zona y sus vales, inventario y
+ * Dirección está viendo) quedan Inicio, esa zona y su inventario (con los
+ * pedidos a Dirección) y
  * pacientes; sin zona se ven todos los módulos.
  */
 export function ActiveNavList({
@@ -79,7 +80,11 @@ export function ActiveNavList({
     ? [
         ...items.filter((item) => item.href === "/"),
         { href: `/zonas/${zone.slug}`, label: zone.name, icon: zone.icon },
-        ...items.filter((item) => ZONE_MODULES.includes(item.href)),
+        ...items.filter(
+          (item) =>
+            ZONE_MODULES.includes(item.href) ||
+            (item.href === "/cirugias" && zone.slug === "quirofano"),
+        ),
       ]
     : items;
   return <NavList {...props} items={visible} pathname={pathname} />;

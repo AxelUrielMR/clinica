@@ -4,7 +4,7 @@ import type { Paciente } from "./pacientes-formato";
 import { mensajeError } from "./vales";
 
 const COLUMNAS =
-  "id, zona_slug, nombre, edad, sexo, tipo_sangre, expediente, medico, estado, ingreso, notas";
+  "id, zona_slug, nombre, edad, sexo, tipo_sangre, expediente, medico, estado, ingreso, hora_ingreso, notas";
 
 /**
  * Pacientes que la cuenta puede ver (RLS: Dirección todos, cada zona los

@@ -28,6 +28,8 @@ export type Paciente = {
   estado: EstadoPaciente;
   /** YYYY-MM-DD */
   ingreso: string;
+  /** HH:MM:SS, hora del centro de México */
+  hora_ingreso: string;
   notas: string;
 };
 

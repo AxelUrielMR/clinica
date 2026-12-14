@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useId, useState, startTransition } from "react";
-import { crearVale, type EstadoAccion } from "@/app/(panel)/vales/actions";
+import { useActionState, useState, startTransition } from "react";
+import { crearVale, type EstadoAccion } from "@/app/(panel)/inventario/pedidos/actions";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { BuscadorProducto } from "@/components/inventario/buscador-producto";
+import type { InsumoCargo } from "@/lib/cuentas-formato";
 
 export const CAMPO =
   "w-full rounded-control border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface outline-none placeholder:text-outline focus:border-primary disabled:bg-surface-container-low disabled:text-on-surface-variant";
@@ -11,7 +13,14 @@ export const CAMPO =
 const CARD =
   "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 
-type Renglon = { id: number; nombre: string; cantidad: string; surtido: string };
+type Renglon = {
+  id: number;
+  nombre: string;
+  /** Producto del inventario elegido en el buscador */
+  productoId: number | null;
+  cantidad: string;
+  surtido: string;
+};
 
 const INICIAL: EstadoAccion = { error: null };
 
@@ -22,6 +31,7 @@ export function ValeForm({
   fecha,
   hora,
   insumos,
+  pacientes,
 }: {
   zonas: { slug: string; nombre: string }[];
   zonaInicial: string;
@@ -29,23 +39,27 @@ export function ValeForm({
   zonaFija: boolean;
   fecha: string;
   hora: string;
-  /** Nombres del inventario, para sugerir al escribir. */
-  insumos: string[];
+  /** Productos del inventario que se pueden pedir */
+  insumos: InsumoCargo[];
+  /** Pacientes de la zona, para ligar el pedido a uno */
+  pacientes: { id: number; nombre: string; zona_slug: string }[];
 }) {
   const [estado, accion, enviando] = useActionState(crearVale, INICIAL);
   const [renglones, setRenglones] = useState<Renglon[]>([]);
   const [siguienteId, setSiguienteId] = useState(1);
-  const listaInsumos = useId();
+  const [zona, setZona] = useState(zonaInicial);
+  const porId = new Map(insumos.map((p) => [p.id, p]));
+  const pacientesZona = pacientes.filter((p) => p.zona_slug === zona);
 
   function agregar() {
     setRenglones((actuales) => [
       ...actuales,
-      { id: siguienteId, nombre: "", cantidad: "1", surtido: "" },
+      { id: siguienteId, nombre: "", productoId: null, cantidad: "1", surtido: "" },
     ]);
     setSiguienteId((id) => id + 1);
   }
 
-  function cambiar(id: number, campo: keyof Omit<Renglon, "id">, valor: string) {
+  function cambiar<K extends keyof Omit<Renglon, "id">>(id: number, campo: K, valor: Renglon[K]) {
     setRenglones((actuales) =>
       actuales.map((r) => (r.id === id ? { ...r, [campo]: valor } : r)),
     );
@@ -67,7 +81,7 @@ export function ValeForm({
       className="flex flex-col gap-6"
     >
       <section className={`${CARD} flex flex-col gap-5 p-6`}>
-        <h2 className="text-title-lg text-on-surface">Datos del vale</h2>
+        <h2 className="text-title-lg text-on-surface">Datos del pedido</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Campo etiqueta="Fecha">
             <input name="fecha" type="date" required defaultValue={fecha} className={CAMPO} />
@@ -81,7 +95,8 @@ export function ValeForm({
               name={zonaFija ? undefined : "zona"}
               required
               disabled={zonaFija}
-              defaultValue={zonaInicial}
+              value={zona}
+              onChange={(e) => setZona(e.target.value)}
               className={CAMPO}
             >
               <option value="" disabled>
@@ -100,8 +115,15 @@ export function ValeForm({
           <Campo etiqueta="Número de cama" opcional>
             <input name="cama" autoComplete="off" className={CAMPO} />
           </Campo>
-          <Campo etiqueta="Nombre del paciente" opcional>
-            <input name="paciente" autoComplete="off" className={CAMPO} />
+          <Campo etiqueta="Paciente" opcional>
+            <select name="paciente_id" defaultValue="" className={CAMPO}>
+              <option value="">Sin paciente (para la zona)</option>
+              {pacientesZona.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nombre}
+                </option>
+              ))}
+            </select>
           </Campo>
         </div>
       </section>
@@ -120,12 +142,6 @@ export function ValeForm({
             Agregar medicamento/material
           </Button>
         </div>
-
-        <datalist id={listaInsumos}>
-          {insumos.map((nombre) => (
-            <option key={nombre} value={nombre} />
-          ))}
-        </datalist>
 
         {renglones.length > 0 ? (
           <div className="overflow-x-auto">
@@ -147,22 +163,37 @@ export function ValeForm({
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/40">
-                {renglones.map((r, indice) => (
+                {renglones.map((r, indice) => {
+                  const producto = r.productoId === null ? undefined : porId.get(r.productoId);
+                  return (
                   <tr key={r.id}>
                     <td className="min-w-56 py-2 pr-3">
-                      <input
+                      <input type="hidden" name="item_producto" value={producto?.id ?? ""} />
+                      <BuscadorProducto
+                        productos={insumos}
                         name="item_nombre"
                         required
-                        list={listaInsumos}
-                        autoComplete="off"
+                        libre
                         // El renglón recién agregado recibe el foco
                         autoFocus={indice === renglones.length - 1 && r.nombre === ""}
-                        aria-label={`Medicamento o material, renglón ${indice + 1}`}
-                        placeholder="Nombre"
-                        value={r.nombre}
-                        onChange={(e) => cambiar(r.id, "nombre", e.target.value)}
-                        className={CAMPO}
+                        etiqueta={`Medicamento o material, renglón ${indice + 1}`}
+                        placeholder="Busca en el inventario o escribe el nombre"
+                        texto={r.nombre}
+                        elegido={producto}
+                        onTexto={(texto) => {
+                          cambiar(r.id, "nombre", texto);
+                          // Si se cambia el texto, deja de ser el producto elegido
+                          cambiar(r.id, "productoId", null);
+                        }}
+                        onElegir={(p) => cambiar(r.id, "productoId", p.id)}
                       />
+                      {r.nombre ? (
+                        <span className="mt-1 block text-body-sm text-on-surface-variant">
+                          {producto
+                            ? `${producto.categoria} · hay ${producto.existencia} ${producto.unidad}`
+                            : "No está en el inventario: se pedirá con este nombre."}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2">
                       <input
@@ -203,7 +234,8 @@ export function ValeForm({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -229,7 +261,7 @@ export function ValeForm({
           </div>
         </div>
         <p className="text-body-sm text-on-surface-variant">
-          La confirmación de que el material se recibió se hace desde el vale,
+          La confirmación de que el material se recibió se hace desde el pedido,
           una vez que Dirección lo autorice.
         </p>
       </section>

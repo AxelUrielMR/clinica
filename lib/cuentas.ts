@@ -1,0 +1,173 @@
+import "server-only";
+import type {
+  Cargo,
+  Cirugia,
+  Estancia,
+  InsumoCargo,
+  Tarifa,
+} from "./cuentas-formato";
+import type { EstadoPaciente } from "./pacientes-formato";
+import { crearClienteSupabase } from "./supabase/server";
+import { mensajeError } from "./vales";
+
+const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva";
+const COLUMNAS_ESTANCIA = "id, paciente_id, zona_slug, entrada, salida";
+const COLUMNAS_CARGO =
+  "id, paciente_id, estancia_id, zona_slug, cirugia_id, producto_id, tarifa_id, categoria, concepto, detalle, cantidad, unidad, precio_unitario, lleva_iva, importe, notas, momento";
+const COLUMNAS_CIRUGIA =
+  "id, paciente_id, zona_slug, procedimiento, fecha, hora, sala, inicio, fin, estado, notas, personal:cirugia_personal(nombre, rol, orden), paciente:pacientes(nombre, edad, expediente)";
+
+/** Tarifas que la cuenta ve (RLS), de una zona o de todas. */
+export async function listarTarifas(zona?: string) {
+  const supabase = await crearClienteSupabase();
+  let consulta = supabase
+    .from("tarifas")
+    .select(COLUMNAS_TARIFA)
+    .order("zona_slug")
+    .order("orden")
+    .order("id");
+  if (zona) consulta = consulta.eq("zona_slug", zona);
+  const { data, error } = await consulta.overrideTypes<Tarifa[], { merge: false }>();
+  if (error) throw new Error(mensajeError(error));
+  return data;
+}
+
+/** Estancias y cargos de un paciente, en orden. */
+export async function leerMovimientos(pacienteId: number) {
+  const supabase = await crearClienteSupabase();
+  const [estancias, cargos] = await Promise.all([
+    supabase
+      .from("estancias")
+      .select(COLUMNAS_ESTANCIA)
+      .eq("paciente_id", pacienteId)
+      .order("entrada")
+      .order("id")
+      .overrideTypes<Estancia[], { merge: false }>(),
+    supabase
+      .from("cargos")
+      .select(COLUMNAS_CARGO)
+      .eq("paciente_id", pacienteId)
+      .order("momento")
+      .order("id")
+      .range(0, 4999)
+      .overrideTypes<Cargo[], { merge: false }>(),
+  ]);
+  if (estancias.error) throw new Error(mensajeError(estancias.error));
+  if (cargos.error) throw new Error(mensajeError(cargos.error));
+  return { estancias: estancias.data, cargos: cargos.data };
+}
+
+/** Productos que se pueden cargar: los de la zona y los del almacén general. */
+export async function insumosParaCargo() {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase.rpc("insumos_para_cargo").range(0, 4999);
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as unknown as InsumoCargo[];
+}
+
+type FilaCirugia = Omit<Cirugia, "personal"> & {
+  personal: (Cirugia["personal"][number] & { orden: number })[];
+};
+
+function limpiarCirugia(fila: FilaCirugia): Cirugia {
+  return {
+    ...fila,
+    personal: [...fila.personal]
+      .sort((a, b) => a.orden - b.orden)
+      .map(({ nombre, rol }) => ({ nombre, rol })),
+  };
+}
+
+/**
+ * Cirugías visibles: de una zona, de un paciente o desde una fecha. Con
+ * `desde`, de la más próxima a la más lejana; si no, la más reciente primero.
+ */
+export async function listarCirugias({
+  zona,
+  paciente,
+  desde,
+  limite = 200,
+}: { zona?: string; paciente?: number; desde?: string; limite?: number } = {}) {
+  const supabase = await crearClienteSupabase();
+  let consulta = supabase
+    .from("cirugias")
+    .select(COLUMNAS_CIRUGIA)
+    .order("fecha", { ascending: Boolean(desde) })
+    .order("hora", { ascending: true, nullsFirst: false })
+    .order("id", { ascending: false })
+    .limit(limite);
+  if (zona) consulta = consulta.eq("zona_slug", zona);
+  if (paciente) consulta = consulta.eq("paciente_id", paciente);
+  if (desde) consulta = consulta.gte("fecha", desde);
+  const { data, error } = await consulta.overrideTypes<FilaCirugia[], { merge: false }>();
+  if (error) throw new Error(mensajeError(error));
+  return data.map(limpiarCirugia);
+}
+
+/** La cirugía, o null si no existe o la cuenta no puede verla. */
+export async function leerCirugia(id: number) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase
+    .from("cirugias")
+    .select(COLUMNAS_CIRUGIA)
+    .eq("id", id)
+    .maybeSingle<FilaCirugia>();
+  if (error) throw new Error(mensajeError(error));
+  return data ? limpiarCirugia(data) : null;
+}
+
+/** Cargos hechos en una cirugía. */
+export async function cargosDeCirugia(id: number) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase
+    .from("cargos")
+    .select(COLUMNAS_CARGO)
+    .eq("cirugia_id", id)
+    .order("momento")
+    .order("id")
+    .overrideTypes<Cargo[], { merge: false }>();
+  if (error) throw new Error(mensajeError(error));
+  return data;
+}
+
+export type PacienteEnZona = {
+  estancia_id: number;
+  entrada: string;
+  paciente: {
+    id: number;
+    nombre: string;
+    edad: number;
+    medico: string;
+    estado: EstadoPaciente;
+  } | null;
+};
+
+/** Pacientes que están ahora en la zona, con su hora de entrada. */
+export async function pacientesEnZona(zona: string) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase
+    .from("estancias")
+    .select("estancia_id:id, entrada, paciente:pacientes(id, nombre, edad, medico, estado)")
+    .eq("zona_slug", zona)
+    .is("salida", null)
+    .order("entrada")
+    .overrideTypes<PacienteEnZona[], { merge: false }>();
+  if (error) throw new Error(mensajeError(error));
+  // Sin paciente visible = RLS lo oculta
+  return data.filter((fila) => fila.paciente !== null);
+}
+
+/** Cargos de la zona desde una marca de tiempo (p. ej. el inicio del día). */
+export async function cargosDeZonaDesde(zona: string, desde: string) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase
+    .from("cargos")
+    .select(COLUMNAS_CARGO)
+    .eq("zona_slug", zona)
+    .gte("momento", desde)
+    .order("momento", { ascending: false })
+    .limit(50)
+    .overrideTypes<Cargo[], { merge: false }>();
+  if (error) throw new Error(mensajeError(error));
+  return data;
+}

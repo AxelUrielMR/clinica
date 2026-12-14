@@ -10,7 +10,7 @@ import { listarVales, type EstadoVale } from "@/lib/vales";
 import { getVista } from "@/lib/vista";
 import { ESTADO_VALE, formatoFecha, formatoHora } from "@/lib/vales-formato";
 
-export const metadata: Metadata = { title: "Vales de insumos" };
+export const metadata: Metadata = { title: "Pedidos a Dirección" };
 
 const CARD =
   "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
@@ -28,11 +28,15 @@ export default function ValesPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "Inicio", href: "/" }, { label: "Vales de insumos" }]}
-        title="Vales de insumos"
+        breadcrumbs={[
+          { label: "Inicio", href: "/" },
+          { label: "Inventario", href: "/inventario" },
+          { label: "Pedidos a Dirección" },
+        ]}
+        title="Pedidos a Dirección"
         actions={
-          <ButtonLink href="/vales/nuevo" icon="add">
-            Nuevo vale
+          <ButtonLink href="/inventario/pedidos/nuevo" icon="add">
+            Pedir insumos
           </ButtonLink>
         }
       />
@@ -55,7 +59,7 @@ async function ListaVales({ searchParams }: Props) {
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
-        No se pudieron cargar los vales. {(error as Error).message}
+        No se pudieron cargar los pedidos. {(error as Error).message}
       </p>
     );
   }
@@ -68,7 +72,7 @@ async function ListaVales({ searchParams }: Props) {
           return (
             <Link
               key={f.label}
-              href={f.estado ? `/vales?estado=${f.estado}` : "/vales"}
+              href={f.estado ? `/inventario/pedidos?estado=${f.estado}` : "/inventario/pedidos"}
               aria-current={activo ? "page" : undefined}
               className={`rounded-full border px-3.5 py-1.5 text-label-md transition-colors ${
                 activo
@@ -87,10 +91,10 @@ async function ListaVales({ searchParams }: Props) {
           <Icon name="receipt_long" className="text-[32px] text-outline" />
           <p className="text-body-md text-on-surface-variant">
             {estado
-              ? `No hay vales ${ESTADO_VALE[estado].label.toLowerCase()}s.`
+              ? `No hay pedidos ${ESTADO_VALE[estado].label.toLowerCase()}s.`
               : sesion.direccion
-                ? "Ninguna zona ha mandado vales todavía."
-                : "Tu zona no ha mandado vales todavía."}
+                ? "Ninguna zona ha mandado pedidos todavía."
+                : "Tu zona no ha mandado pedidos todavía."}
           </p>
         </div>
       ) : (
@@ -121,7 +125,7 @@ async function ListaVales({ searchParams }: Props) {
                     <td className="px-5 py-3.5 text-label-lg text-primary tabular-nums">
                       {/* El enlace cubre toda la fila */}
                       <Link
-                        href={`/vales/${vale.id}`}
+                        href={`/inventario/pedidos/${vale.id}`}
                         className="after:absolute after:inset-0 hover:underline"
                       >
                         #{vale.id}
@@ -168,6 +172,6 @@ async function ListaVales({ searchParams }: Props) {
 
 function Cargando() {
   return (
-    <p className={`${CARD} p-6 text-body-md text-on-surface-variant`}>Cargando vales…</p>
+    <p className={`${CARD} p-6 text-body-md text-on-surface-variant`}>Cargando pedidos…</p>
   );
 }

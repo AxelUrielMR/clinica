@@ -15,7 +15,7 @@ import {
   importarProductos,
 } from "@/app/(panel)/inventario/actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { TableFooter } from "@/components/ui/table-footer";
@@ -60,6 +60,8 @@ export function InventoryView({
   zonas,
   zonaActual,
   zonaFija,
+  esDireccion,
+  pedidosPendientes,
 }: {
   productos: Producto[];
   zonas: Zona[];
@@ -67,6 +69,9 @@ export function InventoryView({
   zonaActual: Zona | null;
   /** Cuenta de zona: no elige zona al guardar (el servidor usa la suya) */
   zonaFija: boolean;
+  esDireccion: boolean;
+  /** Pedidos a Dirección que esperan autorización */
+  pedidosPendientes: number;
 }) {
   const [zoneFilter, setZoneFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -153,6 +158,15 @@ export function InventoryView({
               className="hidden"
               aria-label="Archivo CSV de inventario"
             />
+            <ButtonLink href="/inventario/pedidos" variant="secondary" icon="receipt_long">
+              {esDireccion ? "Pedidos de las zonas" : "Mis pedidos"}
+              {pedidosPendientes > 0 ? ` (${pedidosPendientes} pendientes)` : ""}
+            </ButtonLink>
+            {esDireccion ? null : (
+              <ButtonLink href="/inventario/pedidos/nuevo" variant="secondary" icon="send">
+                Pedir a Dirección
+              </ButtonLink>
+            )}
             <Button icon="add" onClick={() => setEditando(null)}>
               Nuevo producto
             </Button>
@@ -269,6 +283,9 @@ export function InventoryView({
                     </td>
                     <td className={`${CELL} text-body-md whitespace-nowrap text-on-surface tabular-nums`}>
                       {p.precio === null ? "—" : money.format(p.precio)}
+                      {p.precio !== null && p.categoria === "Material" ? (
+                        <span className="ml-1 text-body-sm text-on-surface-variant">+ IVA</span>
+                      ) : null}
                     </td>
                     <td className={`${CELL} text-body-md text-on-surface-variant`}>
                       {p.zona_slug ? (zoneName.get(p.zona_slug) ?? "—") : "Almacén general"}
@@ -542,7 +559,8 @@ function ProductoDialog({
             </label>
             <label className="flex flex-col gap-1.5 text-label-md">
               <span>
-                Precio de venta <span className="text-on-surface-variant">(opcional)</span>
+                Precio de venta, sin IVA{" "}
+                <span className="text-on-surface-variant">(opcional)</span>
               </span>
               <input
                 name="precio"

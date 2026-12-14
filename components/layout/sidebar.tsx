@@ -54,7 +54,7 @@ export function SidebarContent() {
 
 export function Sidebar() {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 overflow-y-auto border-r border-outline-variant/60 bg-surface-container-lowest lg:block">
+    <aside className="sticky top-0 hidden h-dvh print:hidden! w-64 shrink-0 overflow-y-auto border-r border-outline-variant/60 bg-surface-container-lowest lg:block">
       <SidebarContent />
     </aside>
   );

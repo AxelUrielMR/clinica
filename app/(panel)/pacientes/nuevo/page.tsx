@@ -52,6 +52,7 @@ async function Formulario() {
       // Dirección viendo una zona: esa zona ya elegida
       zonaInicial={vista ?? undefined}
       hoy={ahoraEnMexico().fecha}
+      hora={ahoraEnMexico().hora}
     />
   );
 }

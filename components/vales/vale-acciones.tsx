@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import {
   confirmarRecibido,
   resolverVale,
   type EstadoAccion,
-} from "@/app/(panel)/vales/actions";
+} from "@/app/(panel)/inventario/pedidos/actions";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Modal } from "@/components/ui/modal";
+import type { MovimientoPedido } from "@/lib/vales";
 import { CAMPO } from "./vale-form";
 
 const INICIAL: EstadoAccion = { error: null };
@@ -69,41 +71,235 @@ export function ResolverVale({ id }: { id: number }) {
   );
 }
 
-/** Zona: confirmar que el material de un vale autorizado llegó. */
+/**
+ * Zona: confirmar que el material de un pedido autorizado llegó. Abre un
+ * diálogo con lo que sale del almacén general y lo que entra a la zona.
+ */
 export function ConfirmarRecibido({
   id,
   supervisorGuardia,
+  movimientos,
+  nombreZona,
 }: {
   id: number;
   supervisorGuardia: string;
+  movimientos: MovimientoPedido[];
+  nombreZona: string;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <p className="text-body-sm text-on-surface-variant">
+          Al confirmar, lo recibido sale del almacén general y entra al inventario de{" "}
+          {nombreZona}.
+        </p>
+        <div className="flex justify-end">
+          <Button icon="verified" onClick={() => setAbierto(true)}>
+            Confirmar recibido
+          </Button>
+        </div>
+      </div>
+      {abierto ? (
+        <ConfirmarDialog
+          id={id}
+          supervisorGuardia={supervisorGuardia}
+          movimientos={movimientos}
+          nombreZona={nombreZona}
+          onClose={() => setAbierto(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+const CELDA = "px-3 py-2.5 first:pl-0 last:pr-0";
+
+function ConfirmarDialog({
+  id,
+  supervisorGuardia,
+  movimientos,
+  nombreZona,
+  onClose,
+}: {
+  id: number;
+  supervisorGuardia: string;
+  movimientos: MovimientoPedido[];
+  nombreZona: string;
+  onClose: () => void;
 }) {
   const [estado, accion, enviando] = useActionState(confirmarRecibido, INICIAL);
+  const [cantidades, setCantidades] = useState<Record<number, string>>(() =>
+    Object.fromEntries(movimientos.map((m) => [m.orden, String(m.surtido ?? m.pedido)])),
+  );
+
+  const faltantes = movimientos.filter((m) => {
+    const n = Number(cantidades[m.orden]);
+    return m.producto_id !== null && m.origen_existencia !== null && n > m.origen_existencia;
+  });
 
   return (
-    <form action={accion} className="flex flex-col gap-3">
-      <input type="hidden" name="id" value={id} />
-      <label className="flex flex-col gap-1.5 text-label-md text-on-surface">
-        Supervisor de guardia que recibe
-        <input
-          name="supervisor_guardia"
-          required
-          autoComplete="off"
-          defaultValue={supervisorGuardia}
-          className={CAMPO}
-        />
-      </label>
-      <div className="flex justify-end">
-        <Button
-          type="submit"
-          icon="verified"
-          disabled={enviando}
-          className="disabled:opacity-60"
-        >
-          {enviando ? "Confirmando…" : "Confirmar recibido"}
-        </Button>
-      </div>
-      <MensajeError mensaje={estado.error} />
-    </form>
+    <Modal
+      titulo="Confirmar lo que llegó"
+      descripcion="Revisa cuánto llegó de cada renglón. Así se moverán las existencias."
+      ancho="max-w-4xl"
+      onClose={onClose}
+    >
+      <form
+        // Sin `action`: así React no vacía el formulario si hay error
+        onSubmit={(event) => {
+          event.preventDefault();
+          const datos = new FormData(event.currentTarget);
+          startTransition(() => accion(datos));
+        }}
+        className="flex flex-col gap-4"
+      >
+        <input type="hidden" name="id" value={id} />
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead className="border-b border-outline-variant/60">
+              <tr className="text-label-md text-on-surface-variant">
+                <th scope="col" className={CELDA}>Producto</th>
+                <th scope="col" className={`${CELDA} w-28`}>Llegó</th>
+                <th scope="col" className={CELDA}>Sale de: Almacén general</th>
+                <th scope="col" className={CELDA}>Entra a: {nombreZona}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-outline-variant/40">
+              {movimientos.map((m) => {
+                const texto = cantidades[m.orden] ?? "";
+                const n = /^\d+$/.test(texto) ? Number(texto) : 0;
+                const falta =
+                  m.producto_id !== null && m.origen_existencia !== null && n > m.origen_existencia;
+                return (
+                  <tr key={m.orden} className="align-top text-body-sm">
+                    <td className={`${CELDA} text-on-surface`}>
+                      <span className="block text-body-md font-medium">{m.nombre}</span>
+                      <span className="text-on-surface-variant tabular-nums">
+                        Pedido: {m.pedido}
+                        {m.surtido !== null ? ` · surtido: ${m.surtido}` : ""}
+                      </span>
+                    </td>
+                    <td className={CELDA}>
+                      <input
+                        name={`recibido_${m.orden}`}
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        step={1}
+                        required
+                        aria-label={`Cantidad que llegó de ${m.nombre}`}
+                        value={texto}
+                        onChange={(e) =>
+                          setCantidades((c) => ({ ...c, [m.orden]: e.target.value }))
+                        }
+                        className={`${CAMPO} tabular-nums ${falta ? "border-error!" : ""}`}
+                      />
+                    </td>
+                    {m.producto_id === null ? (
+                      <td colSpan={2} className={`${CELDA} text-on-surface-variant`}>
+                        No está en el inventario: no se mueve ninguna existencia.
+                      </td>
+                    ) : (
+                      <>
+                        <td className={`${CELDA} tabular-nums`}>
+                          {m.origen_id === null ? (
+                            <span className="text-on-surface-variant">
+                              No está en el almacén general: no se descuenta.
+                            </span>
+                          ) : (
+                            <>
+                              <Cambio
+                                antes={m.origen_existencia ?? 0}
+                                despues={(m.origen_existencia ?? 0) - n}
+                                unidad={m.unidad}
+                                signo="−"
+                                cantidad={n}
+                              />
+                              {falta ? (
+                                <span className="block text-error">
+                                  Solo hay {m.origen_existencia} {m.unidad}.
+                                </span>
+                              ) : null}
+                            </>
+                          )}
+                        </td>
+                        <td className={`${CELDA} tabular-nums`}>
+                          <Cambio
+                            antes={m.destino_existencia ?? 0}
+                            despues={(m.destino_existencia ?? 0) + n}
+                            unidad={m.unidad}
+                            signo="+"
+                            cantidad={n}
+                          />
+                          {m.destino_id === null && n > 0 ? (
+                            <span className="block text-on-surface-variant">
+                              Se agrega al inventario de la zona.
+                            </span>
+                          ) : null}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <label className="flex flex-col gap-1.5 text-label-md text-on-surface">
+          Supervisor de guardia que recibe
+          <input
+            name="supervisor_guardia"
+            required
+            autoComplete="off"
+            defaultValue={supervisorGuardia}
+            className={CAMPO}
+          />
+        </label>
+
+        <MensajeError mensaje={estado.error} />
+
+        <div className="flex justify-end gap-3">
+          <Button variant="secondary" onClick={onClose} disabled={enviando}>
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            icon="verified"
+            disabled={enviando || faltantes.length > 0}
+            className="disabled:opacity-60"
+          >
+            {enviando ? "Confirmando…" : "Confirmar y mover existencias"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** "5 → 3 pzas (−2)". */
+function Cambio({
+  antes,
+  despues,
+  unidad,
+  signo,
+  cantidad,
+}: {
+  antes: number;
+  despues: number;
+  unidad: string;
+  signo: "+" | "−";
+  cantidad: number;
+}) {
+  return (
+    <span className="text-body-md text-on-surface">
+      {antes} → <strong>{despues}</strong> {unidad}{" "}
+      <span className={signo === "−" ? "text-error" : "text-success"}>
+        ({signo}
+        {cantidad})
+      </span>
+    </span>
   );
 }
 

@@ -1,18 +1,34 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
+import { CARD } from "@/components/ui/estilos";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ZoneCosts } from "@/components/zonas/zone-costs";
+import { puedeVerZona, requerirSesion } from "@/lib/auth";
+import {
+  cargosDeZonaDesde,
+  listarCirugias,
+  listarTarifas,
+  pacientesEnZona,
+} from "@/lib/cuentas";
+import {
+  ESTADO_CIRUGIA,
+  dinero,
+  formatoCantidad,
+  formatoDuracion,
+  formatoFechaHora,
+  formatoSoloHora,
+  minutosEntre,
+  marcaActual,
+} from "@/lib/cuentas-formato";
 import { zones } from "@/lib/dashboard-data";
-import { getZoneCosts } from "@/lib/zone-costs-data";
 import { ESTADO_PACIENTE } from "@/lib/pacientes-formato";
-import { getZoneDetail, initials } from "@/lib/zone-detail-data";
+import { ahoraEnMexico, formatoHora } from "@/lib/vales-formato";
 
 type Props = { params: Promise<{ zona: string }> };
-
-const CARD =
-  "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 
 export function generateStaticParams() {
   return zones.map((zone) => ({ zona: zone.slug }));
@@ -24,12 +40,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: zone ? `Detalle de Zona: ${zone.name}` : "Zonas" };
 }
 
+const QUIROFANO = "quirofano";
+
 export default async function ZonaDetallePage({ params }: Props) {
   const { zona } = await params;
   const zone = zones.find((z) => z.slug === zona);
   if (!zone) notFound();
-
-  const { patients, consumedToday, staff } = getZoneDetail(zone.slug);
 
   return (
     <>
@@ -43,184 +59,220 @@ export default async function ZonaDetallePage({ params }: Props) {
         actions={
           <>
             <ButtonLink
-              href={`/vales/nuevo?zona=${zone.slug}`}
+              href={`/inventario/pedidos/nuevo?zona=${zone.slug}`}
               variant="secondary"
               icon="inventory_2"
             >
               Solicitar insumo
             </ButtonLink>
-            {zone.scheduleLabel ? (
-              <Button icon="add">{zone.scheduleLabel}</Button>
+            {zone.slug === QUIROFANO ? (
+              <ButtonLink href="/cirugias/nueva" icon="add">
+                {zone.scheduleLabel ?? "Programar cirugía"}
+              </ButtonLink>
             ) : null}
           </>
         }
       />
+      <Suspense
+        fallback={<p className="text-body-md text-on-surface-variant">Cargando zona…</p>}
+      >
+        <DetalleZona slug={zone.slug} nombre={zone.name} />
+      </Suspense>
+    </>
+  );
+}
 
-      <section aria-labelledby="pacientes-asignados" className="flex flex-col gap-3">
+async function DetalleZona({ slug, nombre }: { slug: string; nombre: string }) {
+  const sesion = await requerirSesion();
+  if (!puedeVerZona(sesion, slug)) notFound();
+
+  const { fecha } = ahoraEnMexico();
+  const inicioDelDia = `${fecha}T00:00:00-06:00`;
+
+  let datos;
+  try {
+    datos = await Promise.all([
+      pacientesEnZona(slug),
+      cargosDeZonaDesde(slug, inicioDelDia),
+      listarTarifas(slug),
+      slug === QUIROFANO ? listarCirugias({ zona: slug, desde: fecha, limite: 50 }) : [],
+    ]);
+  } catch (error) {
+    return (
+      <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
+        No se pudo cargar la zona. {(error as Error).message}
+      </p>
+    );
+  }
+  const [pacientes, consumos, tarifas, cirugias] = datos;
+  const ahora = marcaActual();
+  const totalHoy = consumos.reduce((suma, c) => suma + Number(c.importe), 0);
+
+  return (
+    <>
+      <section aria-labelledby="pacientes-zona" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="pacientes-asignados" className="text-title-lg text-on-surface">
-            Pacientes asignados
+          <h2 id="pacientes-zona" className="text-title-lg text-on-surface">
+            Pacientes en la zona
           </h2>
           <span className="text-body-sm text-on-surface-variant tabular-nums">
-            {patients.length}{" "}
-            {patients.length === 1
-              ? "procedimiento en curso"
-              : "procedimientos en curso"}
+            {pacientes.length} {pacientes.length === 1 ? "paciente" : "pacientes"}
           </span>
         </div>
-        {patients.length > 0 ? (
+        {pacientes.length > 0 ? (
           <div className={`${CARD} overflow-hidden`}>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left whitespace-nowrap">
                 <thead className="border-b border-outline-variant/60 bg-surface-container-low">
                   <tr>
-                    {[
-                      "Paciente",
-                      "Procedimiento",
-                      "Médico a cargo",
-                      "Estado",
-                    ].map((heading) => (
-                      <th
-                        key={heading}
-                        scope="col"
-                        className="px-5 py-3.5 text-label-md text-on-surface-variant"
-                      >
-                        {heading}
-                      </th>
-                    ))}
+                    {["Paciente", "Médico a cargo", "Entró", "Tiempo en la zona", "Estado"].map(
+                      (titulo) => (
+                        <th
+                          key={titulo}
+                          scope="col"
+                          className="px-5 py-3.5 text-label-md text-on-surface-variant"
+                        >
+                          {titulo}
+                        </th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/40">
-                  {patients.map((patient) => (
-                    <tr
-                      key={patient.name}
-                      className="transition-colors hover:bg-surface-container-low/60"
-                    >
-                      <td className="px-5 py-3.5 text-body-md font-medium text-on-surface">
-                        {patient.name} ({patient.age} años)
-                      </td>
-                      <td className="px-5 py-3.5 text-body-md text-on-surface-variant">
-                        {patient.procedure}
-                      </td>
-                      <td className="px-5 py-3.5 text-body-md text-on-surface-variant">
-                        {patient.physician}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <StatusBadge
-                          compact
-                          tone={ESTADO_PACIENTE[patient.status].tone}
-                        >
-                          {ESTADO_PACIENTE[patient.status].label}
-                        </StatusBadge>
-                      </td>
-                    </tr>
-                  ))}
+                  {pacientes.map(({ estancia_id, entrada, paciente }) =>
+                    paciente ? (
+                      <tr
+                        key={estancia_id}
+                        className="transition-colors hover:bg-surface-container-low/60"
+                      >
+                        <td className="px-5 py-3.5 text-body-md">
+                          <Link
+                            href={`/pacientes/${paciente.id}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {paciente.nombre}
+                          </Link>{" "}
+                          <span className="text-on-surface-variant">({paciente.edad} años)</span>
+                        </td>
+                        <td className="px-5 py-3.5 text-body-md text-on-surface-variant">
+                          {paciente.medico || "—"}
+                        </td>
+                        <td className="px-5 py-3.5 text-body-md text-on-surface-variant tabular-nums">
+                          {formatoFechaHora(entrada)}
+                        </td>
+                        <td className="px-5 py-3.5 text-body-md text-on-surface-variant tabular-nums">
+                          {formatoDuracion(minutosEntre(entrada, null, ahora))}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <StatusBadge compact tone={ESTADO_PACIENTE[paciente.estado].tone}>
+                            {ESTADO_PACIENTE[paciente.estado].label}
+                          </StatusBadge>
+                        </td>
+                      </tr>
+                    ) : null,
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         ) : (
-          <EmptyState className={`${CARD} p-6`}>
-            No hay pacientes asignados a esta zona.
-          </EmptyState>
+          <p className={`${CARD} p-6 text-body-md text-on-surface-variant`}>
+            No hay pacientes en esta zona.
+          </p>
         )}
       </section>
 
-      <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
+      <section
+        className={`grid grid-cols-1 items-stretch gap-6 ${slug === QUIROFANO ? "lg:grid-cols-2" : ""}`}
+      >
         <div className={`${CARD} flex flex-col gap-4 p-6`}>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-title-lg text-on-surface">
-              Inventario consumido reciente
-            </h2>
-            <span className="text-label-md text-on-surface-variant">Hoy</span>
+            <h2 className="text-title-lg text-on-surface">Consumo de hoy</h2>
+            <span className="text-label-md text-on-surface-variant tabular-nums">
+              {dinero.format(totalHoy)} sin IVA
+            </span>
           </div>
-          {consumedToday.length > 0 ? (
+          {consumos.length > 0 ? (
             <ul className="divide-y divide-outline-variant/40">
-              {consumedToday.map((entry) => (
+              {consumos.map((c) => (
                 <li
-                  key={`${entry.item}-${entry.time}`}
+                  key={c.id}
                   className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div>
-                    <p className="text-body-md font-medium text-on-surface">
-                      {entry.item}
-                    </p>
+                    <p className="text-body-md font-medium text-on-surface">{c.concepto}</p>
                     <p className="text-body-sm text-on-surface-variant">
-                      {entry.time} hrs
+                      {formatoSoloHora(c.momento)} hrs · {c.categoria}
                     </p>
                   </div>
-                  <span
-                    className={`shrink-0 text-label-lg tabular-nums ${
-                      entry.critical ? "text-error" : "text-on-surface"
-                    }`}
-                  >
-                    −{entry.quantity} {entry.unit}
+                  <span className="shrink-0 text-label-lg text-on-surface tabular-nums">
+                    {formatoCantidad(c.cantidad)} {c.unidad}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <EmptyState>Sin consumo de insumos registrado hoy.</EmptyState>
+            <p className="text-body-md text-on-surface-variant">
+              Sin consumo registrado hoy.
+            </p>
           )}
         </div>
 
-        <div className={`${CARD} flex flex-col gap-4 p-6`}>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-title-lg text-on-surface">Personal asignado</h2>
-            <span className="text-label-md text-on-surface-variant tabular-nums">
-              {staff.length} en turno
-            </span>
-          </div>
-          {staff.length > 0 ? (
-            <ul className="divide-y divide-outline-variant/40">
-              {staff.map((member) => (
-                <li
-                  key={member.name}
-                  className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-container text-label-md text-on-primary-container"
+        {slug === QUIROFANO ? (
+          <div className={`${CARD} flex flex-col gap-4 p-6`}>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-title-lg text-on-surface">Cirugías de hoy en adelante</h2>
+              <Link href="/cirugias" className="text-label-md text-primary hover:underline">
+                Ver todas
+              </Link>
+            </div>
+            {cirugias.length > 0 ? (
+              <ul className="divide-y divide-outline-variant/40">
+                {cirugias.map((c) => (
+                  <li key={c.id} className="py-3 first:pt-0 last:pb-0">
+                    <Link
+                      href={`/cirugias/${c.id}`}
+                      className="flex items-start justify-between gap-3"
                     >
-                      {initials(member.name)}
-                    </span>
-                    <div>
-                      <p className="text-body-md font-medium text-on-surface">
-                        {member.name}
-                      </p>
-                      <p className="text-body-sm text-on-surface-variant">
-                        {member.role}
-                      </p>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState>Sin personal asignado en este turno.</EmptyState>
-          )}
-        </div>
+                      <span>
+                        <span className="block text-body-md font-medium text-on-surface hover:text-primary">
+                          {c.procedimiento}
+                        </span>
+                        <span className="block text-body-sm text-on-surface-variant">
+                          {c.paciente?.nombre ?? "—"}
+                          {c.hora ? ` · ${formatoHora(c.hora)} hrs` : ""}
+                          {c.inicio
+                            ? ` · ${formatoDuracion(minutosEntre(c.inicio, c.fin, ahora))}`
+                            : ""}
+                        </span>
+                        {c.personal.length > 0 ? (
+                          <span className="block text-body-sm text-on-surface-variant">
+                            {c.personal.map((p) => p.nombre).join(", ")}
+                          </span>
+                        ) : null}
+                      </span>
+                      <StatusBadge compact tone={ESTADO_CIRUGIA[c.estado].tone}>
+                        {ESTADO_CIRUGIA[c.estado].label}
+                      </StatusBadge>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-body-md text-on-surface-variant">
+                No hay cirugías programadas desde hoy.
+              </p>
+            )}
+          </div>
+        ) : null}
       </section>
 
       <ZoneCosts
-        zoneName={zone.name}
-        initialCosts={getZoneCosts(zone.slug)}
+        zonaSlug={slug}
+        zoneName={nombre}
+        tarifas={tarifas}
+        editable={sesion.direccion}
       />
     </>
-  );
-}
-
-function EmptyState({
-  className = "",
-  children,
-}: {
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <p className={`text-body-md text-on-surface-variant ${className}`}>
-      {children}
-    </p>
   );
 }

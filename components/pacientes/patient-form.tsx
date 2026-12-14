@@ -26,6 +26,7 @@ export function PatientForm({
   zonaFija,
   zonaInicial,
   hoy,
+  hora,
 }: {
   paciente?: Paciente;
   /** Cuenta de zona: solo su zona. Dirección: todas. */
@@ -36,6 +37,8 @@ export function PatientForm({
   zonaInicial?: string;
   /** YYYY-MM-DD, para la fecha de ingreso de un registro nuevo */
   hoy: string;
+  /** HH:MM, para la hora de ingreso de un registro nuevo */
+  hora: string;
 }) {
   const [estado, accion, enviando] = useActionState(guardarPaciente, INICIAL);
   const zonaActual =
@@ -158,6 +161,15 @@ export function PatientForm({
               type="date"
               required
               defaultValue={paciente?.ingreso ?? hoy}
+              className={CAMPO}
+            />
+          </Campo>
+          <Campo etiqueta="Hora de ingreso">
+            <input
+              name="hora_ingreso"
+              type="time"
+              required
+              defaultValue={paciente?.hora_ingreso.slice(0, 5) ?? hora}
               className={CAMPO}
             />
           </Campo>

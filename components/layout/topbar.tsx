@@ -13,7 +13,7 @@ import {
 
 export function Topbar() {
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-outline-variant/60 bg-surface-container-lowest px-5 lg:px-7">
+    <header className="sticky top-0 z-20 flex print:hidden h-16 items-center justify-between gap-4 border-b border-outline-variant/60 bg-surface-container-lowest px-5 lg:px-7">
       <div className="flex max-w-md flex-1 items-center gap-3">
         <MobileNav>
           <SidebarContent />

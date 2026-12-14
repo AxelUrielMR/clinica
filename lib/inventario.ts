@@ -39,13 +39,3 @@ export const productosBajoMinimo = cache(async () => {
   // Sin tipos generados, el cliente no sabe que la función devuelve filas
   return (data ?? []) as unknown as Producto[];
 });
-
-/** Nombres de todo el inventario, para sugerir al llenar un vale. */
-export async function nombresInsumos() {
-  const supabase = await crearClienteSupabase();
-  const { data, error } = await supabase
-    .rpc("nombres_insumos")
-    .range(0, 4999);
-  if (error) throw new Error(mensajeError(error));
-  return ((data ?? []) as unknown as { nombre: string }[]).map((fila) => fila.nombre);
-}

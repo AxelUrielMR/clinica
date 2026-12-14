@@ -309,8 +309,11 @@ function PanelPaciente({
           >
             Eliminar
           </Button>
-          <ButtonLink href={`/pacientes/${paciente.id}/editar`} icon="edit" className="flex-1">
+          <ButtonLink href={`/pacientes/${paciente.id}/editar`} variant="secondary" icon="edit" className="flex-1">
             Editar
+          </ButtonLink>
+          <ButtonLink href={`/pacientes/${paciente.id}`} icon="folder_open" className="w-full">
+            Expediente y cuenta
           </ButtonLink>
         </div>
       )}

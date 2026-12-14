@@ -1,0 +1,306 @@
+/**
+ * Modelo de la cuenta del paciente: tarifas de zona, estancias, cargos y
+ * cirugías. Se puede usar en el cliente y en el servidor.
+ *
+ * IVA (16 %): por ley solo al material; los medicamentos (también los
+ * controlados) van sin IVA. Cada tarifa dice si lleva IVA.
+ */
+
+import type { BadgeTone } from "@/components/ui/status-badge";
+
+export const TASA_IVA = 0.16;
+
+export const UNIDADES_TARIFA = [
+  { value: "hora", label: "Por hora", suffix: "/ hora", corta: "h" },
+  { value: "litro-hora", label: "Por litro por hora", suffix: "/ L por hora", corta: "L·h" },
+  { value: "servicio", label: "Por servicio", suffix: "/ servicio", corta: "serv." },
+  { value: "pieza", label: "Por pieza", suffix: "/ pieza", corta: "pzas" },
+] as const;
+
+export type UnidadTarifa = (typeof UNIDADES_TARIFA)[number]["value"];
+
+export const UNIDAD_TARIFA = new Map(UNIDADES_TARIFA.map((u) => [u.value, u]));
+
+export type Tarifa = {
+  id: number;
+  zona_slug: string;
+  /** Concepto que aparece en la cuenta, p. ej. "Uso de oxígeno" */
+  nombre: string;
+  unidad: UnidadTarifa;
+  /** MXN por unidad de cobro, sin IVA */
+  precio: number;
+  /** Lo que le cuesta a la clínica; null = sin capturar */
+  costo: number | null;
+  lleva_iva: boolean;
+};
+
+export type Estancia = {
+  id: number;
+  paciente_id: number;
+  zona_slug: string;
+  /** Marca de tiempo (ISO) */
+  entrada: string;
+  /** null = sigue en la zona */
+  salida: string | null;
+};
+
+export const CATEGORIAS_CARGO = [
+  "Material",
+  "Medicamento",
+  "Medicamento controlado",
+  "Servicio",
+] as const;
+
+export type CategoriaCargo = (typeof CATEGORIAS_CARGO)[number];
+
+export type Cargo = {
+  id: number;
+  paciente_id: number;
+  estancia_id: number;
+  zona_slug: string;
+  cirugia_id: number | null;
+  producto_id: number | null;
+  tarifa_id: number | null;
+  categoria: CategoriaCargo;
+  concepto: string;
+  /** P. ej. "3 L/h × 5 h" */
+  detalle: string;
+  cantidad: number;
+  unidad: string;
+  precio_unitario: number;
+  lleva_iva: boolean;
+  /** cantidad × precio, sin IVA */
+  importe: number;
+  notas: string;
+  momento: string;
+};
+
+/** Producto que se puede cargar (función `insumos_para_cargo`). */
+export type InsumoCargo = {
+  id: number;
+  codigo: string;
+  nombre: string;
+  categoria: Exclude<CategoriaCargo, "Servicio">;
+  unidad: string;
+  existencia: number;
+  /** null = sin precio de venta capturado */
+  precio: number | null;
+  /** null = almacén general */
+  zona_slug: string | null;
+};
+
+/** Los valores del enum `public.estado_cirugia`. */
+export type EstadoCirugia = "programada" | "en-curso" | "terminada" | "cancelada";
+
+export const ESTADO_CIRUGIA: Record<EstadoCirugia, { label: string; tone: BadgeTone }> = {
+  programada: { label: "Programada", tone: "neutral" },
+  "en-curso": { label: "En curso", tone: "warning" },
+  terminada: { label: "Terminada", tone: "success" },
+  cancelada: { label: "Cancelada", tone: "error" },
+};
+
+export type PersonalCirugia = { nombre: string; rol: string };
+
+export type Cirugia = {
+  id: number;
+  paciente_id: number;
+  zona_slug: string;
+  procedimiento: string;
+  /** YYYY-MM-DD */
+  fecha: string;
+  /** HH:MM:SS; null = sin hora */
+  hora: string | null;
+  sala: string;
+  inicio: string | null;
+  fin: string | null;
+  estado: EstadoCirugia;
+  notas: string;
+  personal: PersonalCirugia[];
+  paciente: { nombre: string; edad: number; expediente: string } | null;
+};
+
+// Cálculo de la cuenta ---------------------------------------------------------
+
+export function redondear(monto: number) {
+  return Math.round(monto * 100) / 100;
+}
+
+export type Totales = {
+  /** Suma de importes sin IVA */
+  subtotal: number;
+  /** Parte del subtotal que lleva IVA */
+  gravado: number;
+  iva: number;
+  total: number;
+};
+
+export function totales(cargos: Pick<Cargo, "importe" | "lleva_iva">[]): Totales {
+  let subtotal = 0;
+  let gravado = 0;
+  for (const cargo of cargos) {
+    const importe = Number(cargo.importe);
+    subtotal += importe;
+    if (cargo.lleva_iva) gravado += importe;
+  }
+  subtotal = redondear(subtotal);
+  gravado = redondear(gravado);
+  const iva = redondear(gravado * TASA_IVA);
+  return { subtotal, gravado, iva, total: redondear(subtotal + iva) };
+}
+
+export type GrupoCuenta = {
+  estancia: Estancia;
+  cargos: Cargo[];
+  totales: Totales;
+};
+
+export type Cuenta = {
+  /** Una por estancia, en orden de entrada */
+  grupos: GrupoCuenta[];
+  /** Subtotal (sin IVA) por categoría */
+  porCategoria: { categoria: CategoriaCargo; subtotal: number }[];
+  totales: Totales;
+};
+
+/** Divide los cargos por estancia (zona) y suma IVA y totales. */
+export function calcularCuenta(estancias: Estancia[], cargos: Cargo[]): Cuenta {
+  const porEstancia = new Map<number, Cargo[]>();
+  for (const cargo of cargos) {
+    const lista = porEstancia.get(cargo.estancia_id) ?? [];
+    lista.push(cargo);
+    porEstancia.set(cargo.estancia_id, lista);
+  }
+
+  const grupos = [...estancias]
+    .sort((a, b) => a.entrada.localeCompare(b.entrada) || a.id - b.id)
+    .map((estancia) => {
+      const lista = (porEstancia.get(estancia.id) ?? []).sort((a, b) =>
+        a.momento.localeCompare(b.momento),
+      );
+      return { estancia, cargos: lista, totales: totales(lista) };
+    });
+
+  const porCategoria = CATEGORIAS_CARGO.map((categoria) => ({
+    categoria,
+    subtotal: redondear(
+      cargos
+        .filter((c) => c.categoria === categoria)
+        .reduce((suma, c) => suma + Number(c.importe), 0),
+    ),
+  })).filter((fila) => fila.subtotal > 0);
+
+  // El total es la suma de las zonas, para que cuadre con cada subtotal
+  const suma = grupos.reduce(
+    (acc, g) => ({
+      subtotal: acc.subtotal + g.totales.subtotal,
+      gravado: acc.gravado + g.totales.gravado,
+      iva: acc.iva + g.totales.iva,
+      total: acc.total + g.totales.total,
+    }),
+    { subtotal: 0, gravado: 0, iva: 0, total: 0 },
+  );
+
+  return {
+    grupos,
+    porCategoria,
+    totales: {
+      subtotal: redondear(suma.subtotal),
+      gravado: redondear(suma.gravado),
+      iva: redondear(suma.iva),
+      total: redondear(suma.total),
+    },
+  };
+}
+
+// Formato ----------------------------------------------------------------------
+
+export const dinero = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+
+const ZONA_HORARIA = "America/Mexico_City";
+
+const fechaHoraLarga = new Intl.DateTimeFormat("es-MX", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: ZONA_HORARIA,
+});
+
+const soloHora = new Intl.DateTimeFormat("es-MX", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: ZONA_HORARIA,
+});
+
+/** "14 dic 2026, 08:15" en hora del centro de México. */
+export function formatoFechaHora(momento: string) {
+  return fechaHoraLarga.format(new Date(momento));
+}
+
+/** "08:15" en hora del centro de México. */
+export function formatoSoloHora(momento: string) {
+  return soloHora.format(new Date(momento));
+}
+
+/** Minutos entre dos marcas de tiempo (hasta ahora si falta el fin). */
+export function minutosEntre(inicio: string, fin: string | null, ahora = Date.now()) {
+  const hasta = fin ? new Date(fin).getTime() : ahora;
+  return Math.max(0, Math.round((hasta - new Date(inicio).getTime()) / 60000));
+}
+
+/** 135 → "2 h 15 min". */
+export function formatoDuracion(minutos: number) {
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** Horas a cobrar: se redondea hacia arriba a la media hora. */
+export function horasACobrar(minutos: number) {
+  return Math.max(0.5, Math.ceil(minutos / 30) / 2);
+}
+
+/** Cantidad sin ceros de más: 2 → "2", 2.5 → "2.5". */
+export function formatoCantidad(cantidad: number) {
+  return new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 }).format(Number(cantidad));
+}
+
+/**
+ * Valor de un `<input type="datetime-local">` (hora del centro de México,
+ * que ya no cambia de horario) → ISO con zona. null si no es válido.
+ */
+export function momentoDesdeFormulario(valor: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(valor)) return null;
+  const fecha = new Date(`${valor}:00-06:00`);
+  return Number.isNaN(fecha.getTime()) ? null : fecha.toISOString();
+}
+
+/** Marca de tiempo → valor para un `<input type="datetime-local">`. */
+export function momentoParaFormulario(momento: string | Date = new Date()) {
+  const partes = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: ZONA_HORARIA,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date(momento))
+      .map((parte) => [parte.type, parte.value]),
+  );
+  return `${partes.year}-${partes.month}-${partes.day}T${partes.hour}:${partes.minute}`;
+}
+
+/**
+ * Milisegundos actuales. Para componentes de servidor, que se dibujan una
+ * vez por petición (con Cache Components, después de leer la sesión).
+ */
+export function marcaActual() {
+  return Date.now();
+}

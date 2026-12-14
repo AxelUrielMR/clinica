@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -6,7 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmarRecibido, ResolverVale } from "@/components/vales/vale-acciones";
 import { requerirSesion } from "@/lib/auth";
-import { leerVale } from "@/lib/vales";
+import { leerVale, movimientosPedido } from "@/lib/vales";
 import {
   ESTADO_VALE,
   formatoFecha,
@@ -19,12 +20,12 @@ type Props = { params: Promise<{ id: string }> };
 const CARD =
   "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 
-export const metadata: Metadata = { title: "Vale de insumos" };
+export const metadata: Metadata = { title: "Pedido a Dirección" };
 
 export default function ValePage({ params }: Props) {
   return (
     <Suspense
-      fallback={<p className="text-body-md text-on-surface-variant">Cargando vale…</p>}
+      fallback={<p className="text-body-md text-on-surface-variant">Cargando pedido…</p>}
     >
       <DetalleVale params={params} />
     </Suspense>
@@ -39,6 +40,9 @@ async function DetalleVale({ params }: Props) {
 
   const vale = await leerVale(id);
   if (!vale) notFound();
+  // Solo hace falta para confirmar lo recibido
+  const porRecibir = vale.estado === "autorizado" && !vale.recibido_en;
+  const movimientos = porRecibir ? await movimientosPedido(id) : [];
 
   const estado = ESTADO_VALE[vale.estado];
   const esDireccion = sesion.direccion;
@@ -48,10 +52,11 @@ async function DetalleVale({ params }: Props) {
       <PageHeader
         breadcrumbs={[
           { label: "Inicio", href: "/" },
-          { label: "Vales de insumos", href: "/vales" },
-          { label: `Vale #${vale.id}` },
+          { label: "Inventario", href: "/inventario" },
+          { label: "Pedidos a Dirección", href: "/inventario/pedidos" },
+          { label: `Pedido #${vale.id}` },
         ]}
-        title={`Vale #${vale.id}`}
+        title={`Pedido #${vale.id}`}
         titleAddon={
           <>
             <StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>
@@ -63,14 +68,25 @@ async function DetalleVale({ params }: Props) {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
           <section className={`${CARD} flex flex-col gap-5 p-6`}>
-            <h2 className="text-title-lg text-on-surface">Datos del vale</h2>
+            <h2 className="text-title-lg text-on-surface">Datos del pedido</h2>
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Dato etiqueta="Fecha">{formatoFecha(vale.fecha)}</Dato>
               <Dato etiqueta="Hora">{formatoHora(vale.hora)}</Dato>
               <Dato etiqueta="Área a surtir">{vale.zona?.nombre ?? vale.zona_slug}</Dato>
               <Dato etiqueta="Solicita">{vale.solicitante}</Dato>
               <Dato etiqueta="Número de cama">{vale.cama}</Dato>
-              <Dato etiqueta="Paciente">{vale.paciente}</Dato>
+              <Dato etiqueta="Paciente">
+                {vale.paciente_id ? (
+                  <Link
+                    href={`/pacientes/${vale.paciente_id}`}
+                    className="text-primary hover:underline"
+                  >
+                    {vale.paciente || "Ver expediente"}
+                  </Link>
+                ) : (
+                  vale.paciente
+                )}
+              </Dato>
             </dl>
           </section>
 
@@ -102,7 +118,14 @@ async function DetalleVale({ params }: Props) {
                 <tbody className="divide-y divide-outline-variant/40">
                   {vale.items.map((item, indice) => (
                     <tr key={indice}>
-                      <td className="px-6 py-3 text-body-md text-on-surface">{item.nombre}</td>
+                      <td className="px-6 py-3 text-body-md text-on-surface">
+                        {item.nombre}
+                        {item.producto_id ? null : (
+                          <span className="block text-body-sm text-on-surface-variant">
+                            No está en el inventario
+                          </span>
+                        )}
+                      </td>
                       <td className="px-6 py-3 text-right text-body-md text-on-surface tabular-nums">
                         {item.cantidad}
                       </td>
@@ -183,7 +206,12 @@ async function DetalleVale({ params }: Props) {
           ) : null}
           {vale.estado === "autorizado" && !vale.recibido_en ? (
             <div className="border-t border-outline-variant/50 pt-5">
-              <ConfirmarRecibido id={vale.id} supervisorGuardia={vale.supervisor_guardia} />
+              <ConfirmarRecibido
+                id={vale.id}
+                supervisorGuardia={vale.supervisor_guardia}
+                movimientos={movimientos}
+                nombreZona={vale.zona?.nombre_corto ?? vale.zona_slug}
+              />
             </div>
           ) : null}
         </aside>

@@ -34,6 +34,7 @@ export async function guardarPaciente(
   const tipoSangre = texto(formData, "tipo_sangre");
   const estado = texto(formData, "estado");
   const ingreso = texto(formData, "ingreso");
+  const horaIngreso = texto(formData, "hora_ingreso");
 
   if (!nombre) return { error: "Escribe el nombre del paciente." };
   if (!/^\d{1,3}$/.test(edadTexto) || edad > 130) {
@@ -45,6 +46,7 @@ export async function guardarPaciente(
   }
   if (!(estado in ESTADO_PACIENTE)) return { error: "Elige el estado." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ingreso)) return { error: "Escribe la fecha de ingreso." };
+  if (!/^\d{2}:\d{2}$/.test(horaIngreso)) return { error: "Escribe la hora de ingreso." };
 
   const datos: Record<string, string | number> = {
     nombre,
@@ -55,6 +57,7 @@ export async function guardarPaciente(
     medico: texto(formData, "medico"),
     estado,
     ingreso,
+    hora_ingreso: horaIngreso,
     notas: texto(formData, "notas"),
   };
 

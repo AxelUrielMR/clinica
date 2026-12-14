@@ -9,6 +9,8 @@ export type ValeItem = {
   cantidad: number;
   /** null = sin capturar */
   surtido: number | null;
+  /** Producto del inventario; null = escrito a mano */
+  producto_id: number | null;
 };
 
 type Zona = { nombre: string; nombre_corto: string };
@@ -24,6 +26,8 @@ export type ValeResumen = {
   solicitante: string;
   cama: string;
   paciente: string;
+  /** Expediente del paciente; null = sin paciente o escrito a mano */
+  paciente_id: number | null;
   estado: EstadoVale;
   creado_en: string;
   recibido_en: string | null;
@@ -41,7 +45,7 @@ export type Vale = Omit<ValeResumen, "items"> & {
 };
 
 const COLUMNAS_RESUMEN =
-  "id, zona_slug, zona:zonas(nombre, nombre_corto), fecha, hora, solicitante, cama, paciente, estado, creado_en, recibido_en, items:vale_items(count)";
+  "id, zona_slug, zona:zonas(nombre, nombre_corto), fecha, hora, solicitante, cama, paciente, paciente_id, estado, creado_en, recibido_en, items:vale_items(count)";
 
 /**
  * Vales que la cuenta puede ver (RLS: Dirección todos, cada zona los suyos),
@@ -72,13 +76,39 @@ export async function leerVale(id: number) {
   const { data, error } = await supabase
     .from("vales")
     .select(
-      "*, zona:zonas(nombre, nombre_corto), items:vale_items(nombre, cantidad, surtido, orden)",
+      "*, zona:zonas(nombre, nombre_corto), items:vale_items(nombre, cantidad, surtido, producto_id, orden)",
     )
     .eq("id", id)
     .order("orden", { referencedTable: "vale_items" })
     .maybeSingle<Vale>();
   if (error) throw new Error(mensajeError(error));
   return data;
+}
+
+/** Lo que se movería del almacén general a la zona al recibir un renglón. */
+export type MovimientoPedido = {
+  orden: number;
+  nombre: string;
+  unidad: string;
+  pedido: number;
+  /** null = sin capturar */
+  surtido: number | null;
+  /** null = escrito a mano: no mueve existencias */
+  producto_id: number | null;
+  /** Producto del almacén general; null = no está ahí */
+  origen_id: number | null;
+  origen_existencia: number | null;
+  /** Producto de la zona; null = se crea al recibir */
+  destino_id: number | null;
+  destino_existencia: number | null;
+};
+
+/** Movimientos de existencias que haría recibir el pedido. */
+export async function movimientosPedido(id: number) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase.rpc("movimientos_pedido", { p_id: id });
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as unknown as MovimientoPedido[];
 }
 
 export type Notificacion = {
@@ -129,7 +159,7 @@ export async function notificacionesDe(esDireccion: boolean): Promise<Notificaci
       return {
         id: fila.id,
         titulo: `${fila.zona?.nombre_corto ?? "Una zona"} solicita ${cuantos}`,
-        detalle: `Vale #${fila.id} · ${fila.solicitante}`,
+        detalle: `Pedido #${fila.id} · ${fila.solicitante}`,
         creado_en: fila.creado_en,
       };
     }
@@ -137,12 +167,12 @@ export async function notificacionesDe(esDireccion: boolean): Promise<Notificaci
       id: fila.id,
       titulo:
         fila.estado === "autorizado"
-          ? `Vale #${fila.id} autorizado`
-          : `Vale #${fila.id} rechazado`,
+          ? `Pedido #${fila.id} autorizado`
+          : `Pedido #${fila.id} rechazado`,
       detalle:
         fila.estado === "autorizado"
           ? `Confirma cuando recibas el material (${cuantos})`
-          : "Revisa el motivo en el vale",
+          : "Revisa el motivo en el pedido",
       creado_en: fila.resuelto_en ?? fila.creado_en,
     };
   });
@@ -162,8 +192,8 @@ export async function zonasParaVale() {
 
 /** Texto para el usuario a partir de un error de Supabase. */
 export function mensajeError(error: { code?: string; message: string }) {
-  // PGRST205 / 42P01: la tabla no existe todavía
-  if (error.code === "PGRST205" || error.code === "42P01") {
+  // PGRST205 / 42P01: la tabla no existe todavía; PGRST202: la función tampoco
+  if (error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202") {
     return "Falta aplicar las migraciones de la base de datos (supabase/migrations).";
   }
   return error.message;

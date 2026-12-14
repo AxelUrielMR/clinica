@@ -21,8 +21,8 @@ export async function Notificaciones() {
       avisos={avisos}
       vacio={
         esDireccion
-          ? "No hay vales pendientes de autorizar."
-          : "No hay vales por recibir ni rechazos recientes."
+          ? "No hay pedidos pendientes de autorizar."
+          : "No hay pedidos por recibir ni rechazos recientes."
       }
     />
   );

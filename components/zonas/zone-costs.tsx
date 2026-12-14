@@ -1,86 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
+import { eliminarTarifa, guardarTarifa } from "@/app/(panel)/zonas/actions";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { BOTON_PELIGRO, CAMPO, CARD } from "@/components/ui/estilos";
+import { Campo, ErrorFormulario, Modal, useAviso } from "@/components/ui/modal";
 import {
-  COST_UNITS,
-  type CostUnit,
-  type ZoneCost,
-} from "@/lib/zone-costs-data";
+  UNIDADES_TARIFA,
+  UNIDAD_TARIFA,
+  dinero,
+  type Tarifa,
+} from "@/lib/cuentas-formato";
 
-const money = new Intl.NumberFormat("es-MX", {
-  style: "currency",
-  currency: "MXN",
-});
-
-const UNIT = new Map(COST_UNITS.map((unit) => [unit.value, unit]));
-
-const CARD =
-  "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 const CELL = "px-5 py-3.5";
-const FIELD =
-  "rounded-control border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface outline-none placeholder:text-outline focus:border-primary";
 
-/** Tarifas de uso de la zona, con alta, edición y baja. */
+/** Tarifas de uso de la zona. Solo Dirección las agrega, edita o quita. */
 export function ZoneCosts({
+  zonaSlug,
   zoneName,
-  initialCosts,
+  tarifas,
+  editable,
 }: {
+  zonaSlug: string;
   zoneName: string;
-  initialCosts: ZoneCost[];
+  tarifas: Tarifa[];
+  /** Dirección: puede cambiar precios */
+  editable: boolean;
 }) {
-  // Los cambios viven solo en pantalla: aún no hay backend
-  const [costs, setCosts] = useState(initialCosts);
-  const [editing, setEditing] = useState<ZoneCost | null>(null);
-  // Cambia en cada apertura para que el formulario arranque limpio
-  const [formKey, setFormKey] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(timer);
-  }, [toast]);
-
-  const open = (cost: ZoneCost | null) => {
-    setEditing(cost);
-    setFormKey((key) => key + 1);
-    dialogRef.current?.showModal();
-  };
-
-  const save = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const name = String(data.get("name")).trim();
-    if (!name) return;
-    const fields = {
-      name,
-      unit: data.get("unit") as CostUnit,
-      price: Number(data.get("price")),
-    };
-    if (editing) {
-      setCosts((current) =>
-        current.map((cost) =>
-          cost.id === editing.id ? { ...cost, ...fields } : cost,
-        ),
-      );
-      setToast(`Costo actualizado: ${name}`);
-    } else {
-      setCosts((current) => [
-        ...current,
-        { id: `nuevo-${Date.now()}`, ...fields },
-      ]);
-      setToast(`Costo agregado: ${name}`);
-    }
-    dialogRef.current?.close();
-  };
-
-  const remove = (cost: ZoneCost) => {
-    setCosts((current) => current.filter((c) => c.id !== cost.id));
-    setToast(`Costo eliminado: ${cost.name}`);
-  };
+  // undefined = cerrado; null = nueva
+  const [editando, setEditando] = useState<Tarifa | null | undefined>(undefined);
+  const [aviso, setAviso] = useAviso();
 
   return (
     <section aria-labelledby="costos-zona" className="flex flex-col gap-3">
@@ -90,71 +39,87 @@ export function ZoneCosts({
             Costos de la zona
           </h2>
           <p className="text-body-sm text-on-surface-variant">
-            Lo que se carga a la cuenta del paciente por usar esta zona y su
-            equipo.
+            Lo que se carga a la cuenta del paciente por usar esta zona y su equipo.
+            {editable ? null : " Solo Dirección cambia los precios."}
           </p>
         </div>
-        <Button variant="secondary" icon="add" onClick={() => open(null)}>
-          Agregar costo
-        </Button>
+        {editable ? (
+          <Button variant="secondary" icon="add" onClick={() => setEditando(null)}>
+            Agregar costo
+          </Button>
+        ) : null}
       </div>
 
-      {costs.length > 0 ? (
+      {tarifas.length > 0 ? (
         <div className={`${CARD} overflow-hidden`}>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left whitespace-nowrap">
               <thead className="border-b border-outline-variant/60 bg-surface-container-low">
                 <tr>
-                  <th scope="col" className={`${CELL} text-label-md text-on-surface-variant`}>
-                    Concepto
+                  {["Concepto", "Se cobra", "IVA"].map((titulo) => (
+                    <th
+                      key={titulo}
+                      scope="col"
+                      className={`${CELL} text-label-md text-on-surface-variant`}
+                    >
+                      {titulo}
+                    </th>
+                  ))}
+                  <th
+                    scope="col"
+                    className={`${CELL} text-right text-label-md text-on-surface-variant`}
+                  >
+                    Costo interno
                   </th>
-                  <th scope="col" className={`${CELL} text-label-md text-on-surface-variant`}>
-                    Se cobra
-                  </th>
-                  <th scope="col" className={`${CELL} text-right text-label-md text-on-surface-variant`}>
+                  <th
+                    scope="col"
+                    className={`${CELL} text-right text-label-md text-on-surface-variant`}
+                  >
                     Precio
                   </th>
-                  <th scope="col" className={`${CELL} text-right text-label-md text-on-surface-variant`}>
-                    Acciones
-                  </th>
+                  {editable ? (
+                    <th
+                      scope="col"
+                      className={`${CELL} text-right text-label-md text-on-surface-variant`}
+                    >
+                      Acciones
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/40">
-                {costs.map((cost) => (
-                  <tr
-                    key={cost.id}
-                    className="transition-colors hover:bg-surface-container-low/60"
-                  >
+                {tarifas.map((tarifa) => (
+                  <tr key={tarifa.id} className="transition-colors hover:bg-surface-container-low/60">
                     <td className={`${CELL} text-body-md font-medium text-on-surface`}>
-                      {cost.name}
+                      {tarifa.nombre}
                     </td>
                     <td className={`${CELL} text-body-md text-on-surface-variant`}>
-                      {UNIT.get(cost.unit)?.label}
+                      {UNIDAD_TARIFA.get(tarifa.unidad)?.label}
+                    </td>
+                    <td className={`${CELL} text-body-md text-on-surface-variant`}>
+                      {tarifa.lleva_iva ? "16 %" : "Sin IVA"}
+                    </td>
+                    <td className={`${CELL} text-right text-body-md text-on-surface-variant tabular-nums`}>
+                      {tarifa.costo === null ? "—" : dinero.format(tarifa.costo)}
                     </td>
                     <td className={`${CELL} text-right text-body-md text-on-surface tabular-nums`}>
-                      {money.format(cost.price)}{" "}
+                      {dinero.format(tarifa.precio)}{" "}
                       <span className="text-body-sm text-on-surface-variant">
-                        {UNIT.get(cost.unit)?.suffix}
+                        {UNIDAD_TARIFA.get(tarifa.unidad)?.suffix}
                       </span>
                     </td>
-                    <td className={`${CELL} text-right`}>
-                      <button
-                        type="button"
-                        onClick={() => open(cost)}
-                        aria-label={`Editar ${cost.name}`}
-                        className="mr-3 text-label-md text-primary hover:underline"
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => remove(cost)}
-                        aria-label={`Eliminar ${cost.name}`}
-                        className="text-label-md text-on-surface-variant hover:text-error"
-                      >
-                        Eliminar
-                      </button>
-                    </td>
+                    {editable ? (
+                      <td className={`${CELL} text-right`}>
+                        <button
+                          type="button"
+                          onClick={() => setEditando(tarifa)}
+                          aria-label={`Editar ${tarifa.nombre}`}
+                          className="text-label-md text-primary hover:underline"
+                        >
+                          Editar
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -163,101 +128,162 @@ export function ZoneCosts({
         </div>
       ) : (
         <p className={`${CARD} p-6 text-body-md text-on-surface-variant`}>
-          Esta zona todavía no tiene costos. Usa “Agregar costo” para registrar
-          el primero.
+          Esta zona todavía no tiene costos.
+          {editable ? " Usa “Agregar costo” para registrar el primero." : null}
         </p>
       )}
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="modal-costo"
-        className="m-auto w-full max-w-lg rounded-lg border border-outline-variant/60 bg-surface-container-lowest p-6 text-on-surface shadow-xl backdrop:bg-scrim/40"
-      >
-        <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="modal-costo" className="text-title-lg">
-              {editing ? "Editar costo" : `Agregar costo a ${zoneName}`}
-            </h2>
-            <button
-              type="button"
-              aria-label="Cerrar"
-              onClick={() => dialogRef.current?.close()}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-on-surface-variant hover:bg-surface-container-low"
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          <form key={formKey} onSubmit={save} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 text-label-md">
-              Concepto
-              <input
-                name="name"
-                type="text"
-                required
-                defaultValue={editing?.name}
-                placeholder="Ej. Uso de máquina de anestesia"
-                className={FIELD}
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-4">
-              <label className="flex flex-col gap-1.5 text-label-md">
-                Se cobra
-                <div className="relative">
-                  <select
-                    name="unit"
-                    required
-                    defaultValue={editing?.unit ?? "hora"}
-                    className={`${FIELD} w-full cursor-pointer appearance-none pr-9`}
-                  >
-                    {COST_UNITS.map((unit) => (
-                      <option key={unit.value} value={unit.value}>
-                        {unit.label}
-                      </option>
-                    ))}
-                  </select>
-                  <Icon
-                    name="expand_more"
-                    className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[18px] text-on-surface-variant"
-                  />
-                </div>
-              </label>
-              <label className="flex flex-col gap-1.5 text-label-md">
-                Precio (MXN)
-                <input
-                  name="price"
-                  type="number"
-                  required
-                  min={0}
-                  step="0.01"
-                  defaultValue={editing?.price}
-                  placeholder="0.00"
-                  className={FIELD}
-                />
-              </label>
-            </div>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="secondary"
-                onClick={() => dialogRef.current?.close()}
-              >
+      {editando !== undefined ? (
+        <TarifaDialog
+          key={editando?.id ?? "nueva"}
+          zonaSlug={zonaSlug}
+          zoneName={zoneName}
+          tarifa={editando}
+          onClose={() => setEditando(undefined)}
+          onDone={(mensaje) => {
+            setEditando(undefined);
+            setAviso(mensaje);
+          }}
+        />
+      ) : null}
+
+      {aviso}
+    </section>
+  );
+}
+
+function TarifaDialog({
+  zonaSlug,
+  zoneName,
+  tarifa,
+  onClose,
+  onDone,
+}: {
+  zonaSlug: string;
+  zoneName: string;
+  tarifa: Tarifa | null;
+  onClose: () => void;
+  onDone: (mensaje: string) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const [enviando, startTransition] = useTransition();
+
+  const guardar = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const datos = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const r = await guardarTarifa({ error: null }, datos);
+      if (r.error) setError(r.error);
+      else onDone(r.mensaje ?? "Costo guardado");
+    });
+  };
+
+  const eliminar = () => {
+    if (!tarifa) return;
+    const datos = new FormData();
+    datos.set("id", String(tarifa.id));
+    startTransition(async () => {
+      const r = await eliminarTarifa({ error: null }, datos);
+      if (r.error) setError(r.error);
+      else onDone(r.mensaje ?? "Costo eliminado");
+    });
+  };
+
+  return (
+    <Modal
+      titulo={tarifa ? "Editar costo" : `Agregar costo a ${zoneName}`}
+      descripcion="Los cargos ya registrados conservan el precio con que se hicieron."
+      onClose={onClose}
+    >
+      <form onSubmit={guardar} className="flex flex-col gap-4">
+        <input type="hidden" name="zona" value={zonaSlug} />
+        {tarifa ? <input type="hidden" name="id" value={tarifa.id} /> : null}
+        <Campo etiqueta="Concepto">
+          <input
+            name="nombre"
+            required
+            autoComplete="off"
+            defaultValue={tarifa?.nombre}
+            placeholder="Ej. Uso de máquina de anestesia"
+            className={CAMPO}
+          />
+        </Campo>
+        <div className="grid grid-cols-2 gap-4">
+          <Campo etiqueta="Se cobra">
+            <select name="unidad" required defaultValue={tarifa?.unidad ?? "hora"} className={CAMPO}>
+              {UNIDADES_TARIFA.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Precio (MXN, sin IVA)">
+            <input
+              name="precio"
+              type="number"
+              required
+              min={0}
+              step="0.01"
+              defaultValue={tarifa?.precio}
+              placeholder="0.00"
+              className={`${CAMPO} tabular-nums`}
+            />
+          </Campo>
+          <Campo etiqueta="Costo interno" opcional ayuda="Lo que le cuesta a la clínica.">
+            <input
+              name="costo"
+              type="number"
+              min={0}
+              step="0.01"
+              defaultValue={tarifa?.costo ?? ""}
+              placeholder="0.00"
+              className={`${CAMPO} tabular-nums`}
+            />
+          </Campo>
+          <label className="mt-6 flex items-center gap-2 text-label-md text-on-surface">
+            <input
+              type="checkbox"
+              name="lleva_iva"
+              defaultChecked={tarifa?.lleva_iva ?? false}
+              className="h-4 w-4 accent-primary"
+            />
+            Lleva IVA (16 %)
+          </label>
+        </div>
+
+        <ErrorFormulario>{error}</ErrorFormulario>
+
+        {confirmando ? (
+          <div className="flex flex-col gap-3 rounded-md bg-error-container/40 p-3.5">
+            <p className="text-body-sm text-on-surface">
+              ¿Eliminar <strong>{tarifa?.nombre}</strong>? Los cargos ya hechos no cambian.
+            </p>
+            <div className="flex justify-end gap-2.5">
+              <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={enviando}>
                 Cancelar
               </Button>
-              <Button type="submit">
-                {editing ? "Guardar cambios" : "Agregar costo"}
+              <Button icon="delete" onClick={eliminar} disabled={enviando} className={BOTON_PELIGRO}>
+                {enviando ? "Eliminando…" : "Eliminar"}
               </Button>
             </div>
-          </form>
-        </div>
-      </dialog>
-
-      <div role="status" className="fixed right-6 bottom-6 z-30">
-        {toast ? (
-          <div className="flex items-center gap-3 rounded-md bg-inverse-surface px-4 py-3 text-inverse-on-surface shadow-lg">
-            <Icon name="check_circle" className="text-[20px] text-inverse-primary" />
-            <span className="text-body-md">{toast}</span>
           </div>
-        ) : null}
-      </div>
-    </section>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            {tarifa ? (
+              <Button variant="secondary" icon="delete" onClick={() => setConfirmando(true)}>
+                Eliminar
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button type="submit" icon="save" disabled={enviando} className="disabled:opacity-60">
+              {enviando ? "Guardando…" : tarifa ? "Guardar cambios" : "Agregar costo"}
+            </Button>
+          </div>
+        )}
+      </form>
+    </Modal>
   );
 }

@@ -3,12 +3,13 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ValeForm } from "@/components/vales/vale-form";
 import { requerirSesion } from "@/lib/auth";
-import { nombresInsumos } from "@/lib/inventario";
+import { insumosParaCargo } from "@/lib/cuentas";
+import { listarPacientes } from "@/lib/pacientes";
 import { zonasParaVale } from "@/lib/vales";
 import { ahoraEnMexico } from "@/lib/vales-formato";
 import { getVista } from "@/lib/vista";
 
-export const metadata: Metadata = { title: "Nuevo vale de insumos" };
+export const metadata: Metadata = { title: "Nuevo pedido a Dirección" };
 
 type Props = { searchParams: Promise<{ zona?: string }> };
 
@@ -18,10 +19,11 @@ export default function NuevoValePage({ searchParams }: Props) {
       <PageHeader
         breadcrumbs={[
           { label: "Inicio", href: "/" },
-          { label: "Vales de insumos", href: "/vales" },
-          { label: "Nuevo vale" },
+          { label: "Inventario", href: "/inventario" },
+          { label: "Pedidos a Dirección", href: "/inventario/pedidos" },
+          { label: "Nuevo pedido" },
         ]}
-        title="Nuevo vale de insumos"
+        title="Pedir insumos a Dirección"
       />
       <Suspense
         fallback={<p className="text-body-md text-on-surface-variant">Cargando formulario…</p>}
@@ -36,9 +38,14 @@ async function Formulario({ searchParams }: Props) {
   const sesion = await requerirSesion();
   const { zona: zonaPedida } = await searchParams;
 
-  let zonas, insumos, vista;
+  let zonas, insumos, vista, pacientes;
   try {
-    [zonas, insumos, vista] = await Promise.all([zonasParaVale(), nombresInsumos(), getVista()]);
+    [zonas, insumos, vista, pacientes] = await Promise.all([
+      zonasParaVale(),
+      insumosParaCargo(),
+      getVista(),
+      listarPacientes(),
+    ]);
   } catch (error) {
     return (
       <p role="alert" className="text-body-md text-error">
@@ -66,6 +73,9 @@ async function Formulario({ searchParams }: Props) {
       fecha={fecha}
       hora={hora}
       insumos={insumos}
+      pacientes={pacientes
+        .filter((p) => p.estado !== "alta")
+        .map(({ id, nombre, zona_slug }) => ({ id, nombre, zona_slug }))}
     />
   );
 }

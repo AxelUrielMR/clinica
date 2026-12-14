@@ -58,6 +58,7 @@ async function Formulario({ params }: Props) {
       zonas={zonaFija ? zonas.filter((z) => z.slug === paciente.zona_slug) : zonas}
       zonaFija={zonaFija}
       hoy={ahoraEnMexico().fecha}
+      hora={ahoraEnMexico().hora}
     />
   );
 }

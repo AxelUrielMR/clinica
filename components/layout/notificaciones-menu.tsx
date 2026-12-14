@@ -82,7 +82,7 @@ export function MenuNotificaciones({
             {avisos.map((aviso) => (
               <li key={aviso.id}>
                 <Link
-                  href={`/vales/${aviso.id}`}
+                  href={`/inventario/pedidos/${aviso.id}`}
                   onClick={cerrarMenu}
                   className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-container-low"
                 >
@@ -104,11 +104,11 @@ export function MenuNotificaciones({
           </ul>
         )}
         <Link
-          href="/vales"
+          href="/inventario/pedidos"
           onClick={cerrarMenu}
           className="flex items-center justify-center gap-1 border-t border-outline-variant/50 px-4 py-2.5 text-label-md text-primary hover:bg-surface-container-low"
         >
-          Ver todos los vales
+          Ver todos los pedidos
           <Icon name="arrow_forward" className="text-[16px]" />
         </Link>
       </div>

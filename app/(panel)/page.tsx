@@ -30,7 +30,6 @@ export default function InicioPage() {
 
   const quickLinkHints: Record<string, string> = {
     "/zonas": `${zones.length} áreas activas`,
-    "/vales": "Solicitudes de las zonas",
     "/inventario": "Existencias y alertas",
     "/proveedores": "Comparativa",
     "/pacientes": `${activePatients.count} activos`,
