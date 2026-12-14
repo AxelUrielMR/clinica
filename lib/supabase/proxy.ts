@@ -5,20 +5,10 @@ import { NextResponse, type NextRequest } from "next/server";
 const RUTAS_PUBLICAS = ["/login"];
 
 /**
- * Renueva la sesión de Supabase en cada petición y manda a /login a quien
- * no la tenga. Es solo la revisión rápida: cada página y Server Action
- * vuelve a verificar con `lib/auth.ts`.
- *
- * Para activarla, crea `proxy.ts` en la raíz con:
- *
- *   import type { NextRequest } from "next/server";
- *   import { actualizarSesion } from "@/lib/supabase/proxy";
- *   export function proxy(request: NextRequest) {
- *     return actualizarSesion(request);
- *   }
- *   export const config = {
- *     matcher: ["/((?!_next/static|_next/image|icon|apple-icon|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
- *   };
+ * Renueva la sesión de Supabase en cada petición, manda a /login a quien no
+ * la tenga y manda al inicio de su cuenta a quien ya la tiene. Es solo la
+ * revisión rápida: cada página y Server Action vuelve a verificar con
+ * `lib/auth.ts`. Se activa desde `proxy.ts` en la raíz.
  */
 export async function actualizarSesion(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -50,19 +40,45 @@ export async function actualizarSesion(request: NextRequest) {
   // No poner código entre crear el cliente y esta llamada: es la que renueva
   // el token y escribe las cookies.
   const { data } = await supabase.auth.getClaims();
-  const conSesion = Boolean(data?.claims);
+  const id = data?.claims?.sub;
 
   const { pathname } = request.nextUrl;
   const publica = RUTAS_PUBLICAS.some(
     (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
   );
 
-  if (!conSesion && !publica) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    url.search = "";
-    return NextResponse.redirect(url);
+  if (!id) {
+    return publica ? response : redirigir(request, response, "/login");
+  }
+
+  // Con sesión, /login y / llevan al inicio de la cuenta: Dirección al
+  // resumen general, cada zona a su zona.
+  if (pathname === "/login" || pathname === "/") {
+    const { data: perfil } = await supabase
+      .from("perfiles")
+      .select("direccion, zona_slug, activo")
+      .eq("id", id)
+      .maybeSingle<{ direccion: boolean; zona_slug: string | null; activo: boolean }>();
+
+    // Cuenta sin acceso: se queda en /login para ver el motivo al entrar
+    const conAcceso = perfil?.activo && (perfil.direccion || perfil.zona_slug);
+    if (conAcceso) {
+      const inicio = perfil.direccion ? "/" : `/zonas/${perfil.zona_slug}`;
+      if (pathname !== inicio) return redirigir(request, response, inicio);
+    }
   }
 
   return response;
+}
+
+/** Redirige conservando las cookies de sesión que se acaban de renovar. */
+function redirigir(request: NextRequest, response: NextResponse, destino: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = destino;
+  url.search = "";
+  const redireccion = NextResponse.redirect(url);
+  for (const cookie of response.cookies.getAll()) {
+    redireccion.cookies.set(cookie);
+  }
+  return redireccion;
 }

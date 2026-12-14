@@ -1,31 +1,38 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { Icon, type IconName } from "@/components/ui/icon";
-import { setSessionZone, useSessionZone } from "@/lib/session-store";
+import { useTransition } from "react";
+import { cambiarVista } from "@/app/(panel)/vista-actions";
+import { Icon } from "@/components/ui/icon";
 
-type SessionZone = { slug: string; name: string; manager: string };
-type ChipZone = { slug: string; name: string; icon: IconName };
+type ZonaVista = { slug: string; name: string };
 
-/** Selector "Iniciar sesión como" al pie del sidebar. */
-export function SessionSwitcher({ zones }: { zones: SessionZone[] }) {
-  const router = useRouter();
-  const current = useSessionZone();
-  // Una zona guardada que ya no existe cuenta como Dirección
-  const value = zones.some((zone) => zone.slug === current) ? current : "";
+/**
+ * "Ver como" de Dirección, al pie del sidebar. No cambia de cuenta:
+ * Dirección sigue en su sesión y solo filtra lo que ve.
+ */
+export function SelectorVista({
+  zones,
+  actual,
+}: {
+  zones: ZonaVista[];
+  /** Zona que se está viendo; "" = todas */
+  actual: string;
+}) {
+  const [cambiando, startTransition] = useTransition();
+  const value = zones.some((zone) => zone.slug === actual) ? actual : "";
 
   return (
     <label className="flex flex-col gap-1.5 text-label-md text-on-surface-variant">
-      Iniciar sesión como
+      Ver como
       <div className="relative">
         <select
           value={value}
+          disabled={cambiando}
           onChange={(event) => {
             const slug = event.target.value;
-            setSessionZone(slug);
-            router.push(slug ? `/zonas/${slug}` : "/");
+            startTransition(() => cambiarVista(slug));
           }}
-          className="w-full cursor-pointer appearance-none truncate rounded-control border border-outline-variant bg-surface-container-lowest py-2 pr-8 pl-3 text-label-md text-on-surface outline-none focus:border-primary"
+          className="w-full cursor-pointer appearance-none truncate rounded-control border border-outline-variant bg-surface-container-lowest py-2 pr-8 pl-3 text-label-md text-on-surface outline-none focus:border-primary disabled:opacity-60"
         >
           <option value="">Dirección (todas las zonas)</option>
           {zones.map((zone) => (
@@ -43,27 +50,41 @@ export function SessionSwitcher({ zones }: { zones: SessionZone[] }) {
   );
 }
 
-/** Cuenta del topbar: la zona en sesión o la Dirección (todas las zonas). */
-export function SessionUserChip({ zones }: { zones: ChipZone[] }) {
-  const current = useSessionZone();
-  const zone = zones.find((z) => z.slug === current);
-  const account = zone
-    ? { name: zone.name, detail: "Zona", icon: zone.icon }
-    : { name: "Dirección", detail: "Todas las zonas", icon: "domain" as const };
+/** Selector compacto del topbar: la misma vista de Dirección. */
+export function SelectorVistaCompacto({
+  zones,
+  actual,
+}: {
+  zones: ZonaVista[];
+  actual: string;
+}) {
+  const [cambiando, startTransition] = useTransition();
+  const value = zones.some((zone) => zone.slug === actual) ? actual : "";
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5 border-l border-outline-variant/60 pl-2">
-      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
-        <Icon name={account.icon} className="text-[18px]" />
-      </span>
-      <div className="hidden min-w-0 md:block">
-        <p className="max-w-56 truncate text-label-md text-on-surface">
-          {account.name}
-        </p>
-        <p className="max-w-56 truncate text-label-sm text-on-surface-variant">
-          {account.detail}
-        </p>
-      </div>
+    <div className="relative hidden items-center gap-2 rounded-control border border-outline-variant/60 bg-surface-container-low py-1.5 pr-2 pl-3 sm:flex">
+      <Icon name="location_on" className="text-[16px] text-primary" />
+      <select
+        aria-label="Ver como zona"
+        value={value}
+        disabled={cambiando}
+        onChange={(event) => {
+          const slug = event.target.value;
+          startTransition(() => cambiarVista(slug));
+        }}
+        className="max-w-48 cursor-pointer appearance-none truncate bg-transparent pr-5 text-label-md text-on-surface outline-none disabled:opacity-60"
+      >
+        <option value="">Zona: Todas las zonas</option>
+        {zones.map((zone) => (
+          <option key={zone.slug} value={zone.slug}>
+            Zona: {zone.name}
+          </option>
+        ))}
+      </select>
+      <Icon
+        name="expand_more"
+        className="pointer-events-none absolute right-2 text-[16px] text-on-surface-variant"
+      />
     </div>
   );
 }

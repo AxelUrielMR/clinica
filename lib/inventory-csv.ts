@@ -1,9 +1,6 @@
-import type { Zone } from "./dashboard-data";
-import {
-  INVENTORY_CATEGORIES,
-  type InventoryCategory,
-  type InventoryItem,
-} from "./inventory-data";
+import { CATEGORIAS, type Categoria, type ProductoEntrada } from "./inventario-formato";
+
+type ZonaCsv = { slug: string; nombre: string; nombre_corto: string };
 
 /**
  * Importación de inventario desde CSV. La primera fila son los encabezados;
@@ -40,7 +37,7 @@ export const CSV_TEMPLATE_HEADERS =
   "codigo,nombre,categoria,cantidad,minimo,unidad,zona,costo de compra,precio de venta";
 
 export type CsvImport = {
-  items: InventoryItem[];
+  items: ProductoEntrada[];
   /** Filas descartadas por no traer nombre o una categoría válida */
   skipped: number;
   /** Productos cuya categoría se dedujo del nombre (el CSV no la traía) */
@@ -103,12 +100,12 @@ function parseRows(text: string): string[][] {
   return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
 }
 
-function parseCategory(value: string): InventoryCategory | null {
+function parseCategory(value: string): Categoria | null {
   const text = normalize(value);
   if (text.includes("controlad")) return "Medicamento controlado";
   if (text.includes("medic")) return "Medicamento";
   if (text.includes("material")) return "Material";
-  return INVENTORY_CATEGORIES.find((c) => normalize(c) === text) ?? null;
+  return CATEGORIAS.find((c) => normalize(c) === text) ?? null;
 }
 
 /** Estupefacientes y psicotrópicos que la clínica maneja bajo control. */
@@ -141,7 +138,7 @@ const MATERIAL = [
  * ni como controlado se toma por medicamento: conviene revisarlo, porque
  * la categoría decide si el producto lleva IVA.
  */
-export function guessCategory(name: string): InventoryCategory {
+export function guessCategory(name: string): Categoria {
   const text = normalize(name);
   if (CONTROLLED.some((drug) => text.startsWith(drug))) {
     return "Medicamento controlado";
@@ -159,7 +156,7 @@ function parseNumber(value: string) {
   return Number.isFinite(number) && number >= 0 ? number : undefined;
 }
 
-export function parseInventoryCsv(text: string, zones: Zone[]): CsvImport {
+export function parseInventoryCsv(text: string, zones: ZonaCsv[]): CsvImport {
   const [header, ...rows] = parseRows(text);
   if (!header) {
     return { items: [], skipped: 0, guessed: 0, error: "El archivo está vacío." };
@@ -182,12 +179,12 @@ export function parseInventoryCsv(text: string, zones: Zone[]): CsvImport {
 
   const zoneSlug = new Map<string, string>();
   for (const zone of zones) {
-    for (const key of [zone.slug, zone.name, zone.shortName]) {
+    for (const key of [zone.slug, zone.nombre, zone.nombre_corto]) {
       zoneSlug.set(normalize(key.replace(/-/g, " ")), zone.slug);
     }
   }
 
-  const items: InventoryItem[] = [];
+  const items: ProductoEntrada[] = [];
   let skipped = 0;
   for (const cells of rows) {
     const get = (field: Field) =>
@@ -201,15 +198,16 @@ export function parseInventoryCsv(text: string, zones: Zone[]): CsvImport {
       continue;
     }
     items.push({
-      code: get("code"),
-      name,
-      category,
-      stock: parseNumber(get("stock")) ?? 0,
-      minimum: parseNumber(get("minimum")) ?? 0,
-      unit: get("unit") || "pzas",
-      zoneSlug: zoneSlug.get(normalize(get("zone").replace(/-/g, " "))) ?? null,
-      cost: parseNumber(get("cost")),
-      price: parseNumber(get("price")),
+      codigo: get("code"),
+      nombre: name,
+      categoria: category,
+      // Existencias y mínimos se cuentan en unidades enteras
+      existencia: Math.round(parseNumber(get("stock")) ?? 0),
+      minimo: Math.round(parseNumber(get("minimum")) ?? 0),
+      unidad: get("unit") || "pzas",
+      zona_slug: zoneSlug.get(normalize(get("zone").replace(/-/g, " "))) ?? null,
+      costo: parseNumber(get("cost")) ?? null,
+      precio: parseNumber(get("price")) ?? null,
     });
   }
   return { items, skipped, guessed: hasCategory ? 0 : items.length };

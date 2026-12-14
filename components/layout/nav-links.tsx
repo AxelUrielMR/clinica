@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/icon";
 import type { NavItem } from "@/lib/navigation";
-import { useSessionZone } from "@/lib/session-store";
 
 type Props = {
   items: readonly NavItem[];
@@ -60,17 +59,22 @@ export function NavList({
 }
 
 /**
- * Menú con la ruta activa. Con sesión de zona quedan Inicio, la propia
- * zona y sus vales, inventario y pacientes; la Dirección ve todos los módulos.
+ * Menú con la ruta activa. Con una zona (la de la cuenta, o la que
+ * Dirección está viendo) quedan Inicio, esa zona y sus vales, inventario y
+ * pacientes; sin zona se ven todos los módulos.
  */
 export function ActiveNavList({
   items,
   zones,
+  zonaMenu,
   ...props
-}: Props & { zones: { slug: string; name: string; icon: IconName }[] }) {
+}: Props & {
+  zones: { slug: string; name: string; icon: IconName }[];
+  /** `slug` de la zona del menú; null = todos los módulos */
+  zonaMenu: string | null;
+}) {
   const pathname = usePathname();
-  const sessionZone = useSessionZone();
-  const zone = zones.find((z) => z.slug === sessionZone);
+  const zone = zones.find((z) => z.slug === zonaMenu);
   const visible: readonly NavItem[] = zone
     ? [
         ...items.filter((item) => item.href === "/"),

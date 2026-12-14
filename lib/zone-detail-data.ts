@@ -3,14 +3,14 @@
  * Por ahora solo Quirófano tiene información; el resto se muestra vacío.
  */
 
-import type { PatientStatus } from "./patients-data";
+import type { EstadoPaciente } from "./pacientes-formato";
 
 export type AssignedPatient = {
   name: string;
   age: number;
   procedure: string;
   physician: string;
-  status: PatientStatus;
+  status: EstadoPaciente;
 };
 
 export type ConsumedItem = {

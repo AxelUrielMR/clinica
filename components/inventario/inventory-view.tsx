@@ -4,46 +4,38 @@ import {
   useEffect,
   useRef,
   useState,
+  useTransition,
   type ChangeEvent,
   type ComponentProps,
   type FormEvent,
 } from "react";
+import {
+  eliminarProducto,
+  guardarProducto,
+  importarProductos,
+} from "@/app/(panel)/inventario/actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { TableFooter } from "@/components/ui/table-footer";
-import type { Zone } from "@/lib/dashboard-data";
-import { decodeCsv, normalize, parseInventoryCsv } from "@/lib/inventory-csv";
-import { saveInventoryItems, useInventory } from "@/lib/inventory-store";
-import { useSessionZone } from "@/lib/session-store";
+import { decodeCsv, parseInventoryCsv } from "@/lib/inventory-csv";
 import {
-  INVENTORY_CATEGORIES,
-  stockStatus,
-  type InventoryCategory,
-  type InventoryItem,
-  type StockStatus,
-} from "@/lib/inventory-data";
+  CATEGORIAS,
+  estadoStock,
+  type EstadoStock,
+  type Producto,
+} from "@/lib/inventario-formato";
+import type { Zona } from "@/lib/zonas";
 
-const STATUS: Record<
-  StockStatus,
-  { label: string; tone: BadgeTone; stockClassName: string }
-> = {
+const STATUS: Record<EstadoStock, { label: string; tone: BadgeTone; stockClassName: string }> = {
   ok: { label: "OK", tone: "success", stockClassName: "text-on-surface" },
-  bajo: {
-    label: "Bajo",
-    tone: "warning",
-    stockClassName: "font-semibold text-warning",
-  },
-  critico: {
-    label: "Crítico",
-    tone: "error",
-    stockClassName: "font-semibold text-error",
-  },
+  bajo: { label: "Bajo", tone: "warning", stockClassName: "font-semibold text-warning" },
+  critico: { label: "Crítico", tone: "error", stockClassName: "font-semibold text-error" },
 };
 
 /** "alertas" = todo lo que está por debajo del mínimo (bajo + crítico). */
-type StatusFilter = StockStatus | "todos" | "alertas";
+type StatusFilter = EstadoStock | "todos" | "alertas";
 
 const STATUS_CHIPS: { value: StatusFilter; label: string }[] = [
   { value: "todos", label: "Todos" },
@@ -52,134 +44,85 @@ const STATUS_CHIPS: { value: StatusFilter; label: string }[] = [
   { value: "critico", label: "Crítico" },
 ];
 
-const money = new Intl.NumberFormat("es-MX", {
-  style: "currency",
-  currency: "MXN",
-});
+/** Valor del filtro de zona para los productos sin zona. */
+const ALMACEN = "almacen-general";
+
+const money = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
 const CARD =
   "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 const CELL = "px-5 py-3.5";
 const FIELD =
-  "rounded-control border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface outline-none placeholder:text-outline focus:border-primary";
+  "rounded-control border border-outline-variant bg-surface-container-lowest px-3 py-2 text-body-md text-on-surface outline-none placeholder:text-outline focus:border-primary disabled:bg-surface-container-low disabled:text-on-surface-variant";
 
 export function InventoryView({
-  initialItems,
-  zones,
+  productos,
+  zonas,
+  zonaActual,
+  zonaFija,
 }: {
-  initialItems: InventoryItem[];
-  zones: Zone[];
+  productos: Producto[];
+  zonas: Zona[];
+  /** La zona de la cuenta, o la que Dirección está viendo; null = todas */
+  zonaActual: Zona | null;
+  /** Cuenta de zona: no elige zona al guardar (el servidor usa la suya) */
+  zonaFija: boolean;
 }) {
-  // Aún no hay backend: el inventario se guarda en este navegador
-  const items = useInventory(initialItems);
   const [zoneFilter, setZoneFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("todos");
   const [toast, setToast] = useState<string | null>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  // undefined = diálogo cerrado; null = producto nuevo
+  const [editando, setEditando] = useState<Producto | null | undefined>(undefined);
+  const [importando, startImport] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
+    const timer = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const zoneName = new Map(zones.map((zone) => [zone.slug, zone.shortName]));
-  // Con sesión de zona solo se ve (y se da de alta) su propio inventario
-  const sessionZone = useSessionZone();
-  const scope = zones.find((zone) => zone.slug === sessionZone);
-  const scoped = scope
-    ? items.filter((item) => item.zoneSlug === scope.slug)
-    : items;
-  const alertCount = scoped.filter((item) => stockStatus(item) !== "ok").length;
+  const zoneName = new Map(zonas.map((zona) => [zona.slug, zona.nombre_corto]));
+  const alertCount = productos.filter((p) => estadoStock(p) !== "ok").length;
 
-  const visible = scoped.filter((item) => {
-    const status = stockStatus(item);
-    if (zoneFilter && item.zoneSlug !== zoneFilter) return false;
-    if (categoryFilter && item.category !== categoryFilter) return false;
+  const visible = productos.filter((p) => {
+    const status = estadoStock(p);
+    if (zoneFilter === ALMACEN && p.zona_slug !== null) return false;
+    if (zoneFilter && zoneFilter !== ALMACEN && p.zona_slug !== zoneFilter) return false;
+    if (categoryFilter && p.categoria !== categoryFilter) return false;
     if (statusFilter === "alertas") return status !== "ok";
     return statusFilter === "todos" || status === statusFilter;
   });
-
-  const addProduct = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const name = String(data.get("name")).trim();
-    saveInventoryItems([
-      {
-        code: `NVO-${String(items.length + 1).padStart(4, "0")}`,
-        name,
-        category: data.get("category") as InventoryCategory,
-        stock: Number(data.get("stock")),
-        minimum: Number(data.get("minimum")),
-        unit: "pzas",
-        zoneSlug: scope?.slug ?? null,
-      },
-    ]);
-    form.reset();
-    dialogRef.current?.close();
-    setToast(`Producto registrado: ${name}`);
-  };
 
   const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
-    const result = parseInventoryCsv(
-      decodeCsv(await file.arrayBuffer()),
-      zones,
-    );
+    const result = parseInventoryCsv(decodeCsv(await file.arrayBuffer()), zonas);
     input.value = ""; // permite volver a elegir el mismo archivo
     if (result.error) return setToast(result.error);
-    if (result.items.length === 0) {
-      return setToast("El CSV no trae productos válidos.");
-    }
+    if (result.items.length === 0) return setToast("El CSV no trae productos válidos.");
 
-    // Mismo código (o mismo nombre, si el CSV no trae código) = se
-    // actualiza; lo demás se agrega con un código nuevo
-    const codes = new Set(items.map((item) => item.code));
-    const codeByName = new Map(
-      items.map((item) => [normalize(item.name), item.code]),
-    );
-    let next = items.length;
-    saveInventoryItems(
-      result.items.map((item) => {
-        let code = item.code || codeByName.get(normalize(item.name)) || "";
-        while (!code) {
-          const candidate = `IMP-${String(++next).padStart(4, "0")}`;
-          if (!codes.has(candidate)) code = candidate;
-        }
-        codes.add(code);
-        codeByName.set(normalize(item.name), code);
-        return {
-          ...item,
-          code,
-          zoneSlug: item.zoneSlug ?? scope?.slug ?? null,
-        };
-      }),
-    );
-    const count = result.items.length;
-    const notes = [
-      `${count} ${count === 1 ? "producto importado" : "productos importados"}`,
-    ];
-    if (result.skipped > 0) {
-      notes.push(
-        `${result.skipped} ${result.skipped === 1 ? "fila omitida" : "filas omitidas"} (sin nombre o categoría válida)`,
-      );
-    }
-    if (result.guessed > 0) {
-      notes.push("categorías deducidas del nombre: revísalas");
-    }
-    setToast(notes.join(" · "));
+    startImport(async () => {
+      const respuesta = await importarProductos(result.items);
+      if (respuesta.error) return setToast(respuesta.error);
+      const notes = [respuesta.mensaje];
+      if (result.skipped > 0) {
+        notes.push(
+          `${result.skipped} ${result.skipped === 1 ? "fila omitida" : "filas omitidas"} (sin nombre o categoría válida)`,
+        );
+      }
+      if (result.guessed > 0) notes.push("categorías deducidas del nombre: revísalas");
+      setToast(notes.join(" · "));
+    });
   };
 
   return (
     <>
       <PageHeader
         breadcrumbs={[{ label: "Inicio", href: "/" }, { label: "Inventario" }]}
-        title={scope ? `Inventario de ${scope.name}` : "Inventario de insumos"}
+        title={zonaActual ? `Inventario de ${zonaActual.nombre}` : "Inventario de insumos"}
         actions={
           <>
             <Button
@@ -187,24 +130,20 @@ export function InventoryView({
               icon="warning"
               aria-pressed={statusFilter === "alertas"}
               onClick={() =>
-                setStatusFilter((current) =>
-                  current === "alertas" ? "todos" : "alertas",
-                )
+                setStatusFilter((current) => (current === "alertas" ? "todos" : "alertas"))
               }
-              className={
-                statusFilter === "alertas"
-                  ? "border-primary! bg-primary-container!"
-                  : ""
-              }
+              className={statusFilter === "alertas" ? "border-primary! bg-primary-container!" : ""}
             >
               Alertas ({alertCount})
             </Button>
             <Button
               variant="secondary"
               icon="upload"
+              disabled={importando}
               onClick={() => fileRef.current?.click()}
+              className="disabled:opacity-60"
             >
-              Importar CSV
+              {importando ? "Importando…" : "Importar CSV"}
             </Button>
             <input
               ref={fileRef}
@@ -214,7 +153,7 @@ export function InventoryView({
               className="hidden"
               aria-label="Archivo CSV de inventario"
             />
-            <Button icon="add" onClick={() => dialogRef.current?.showModal()}>
+            <Button icon="add" onClick={() => setEditando(null)}>
               Nuevo producto
             </Button>
           </>
@@ -226,16 +165,17 @@ export function InventoryView({
         className={`${CARD} flex flex-wrap items-center justify-between gap-4 p-4`}
       >
         <div className="flex flex-wrap items-center gap-3">
-          {scope ? null : (
+          {zonaActual ? null : (
             <Select
               aria-label="Filtrar por zona"
               value={zoneFilter}
               onChange={(event) => setZoneFilter(event.target.value)}
             >
               <option value="">Todas las zonas</option>
-              {zones.map((zone) => (
-                <option key={zone.slug} value={zone.slug}>
-                  {zone.shortName}
+              <option value={ALMACEN}>Almacén general</option>
+              {zonas.map((zona) => (
+                <option key={zona.slug} value={zona.slug}>
+                  {zona.nombre_corto}
                 </option>
               ))}
             </Select>
@@ -246,17 +186,13 @@ export function InventoryView({
             onChange={(event) => setCategoryFilter(event.target.value)}
           >
             <option value="">Todas las categorías</option>
-            {INVENTORY_CATEGORIES.map((category) => (
-              <option key={category}>{category}</option>
+            {CATEGORIAS.map((categoria) => (
+              <option key={categoria}>{categoria}</option>
             ))}
           </Select>
         </div>
 
-        <div
-          role="group"
-          aria-label="Filtrar por estado"
-          className="flex flex-wrap items-center gap-2"
-        >
+        <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap items-center gap-2">
           {STATUS_CHIPS.map(({ value, label }) => {
             const active = statusFilter === value;
             return (
@@ -301,63 +237,41 @@ export function InventoryView({
                     {heading}
                   </th>
                 ))}
-                <th
-                  scope="col"
-                  className={`${CELL} text-right text-label-md text-on-surface-variant`}
-                >
+                <th scope="col" className={`${CELL} text-right text-label-md text-on-surface-variant`}>
                   Acciones
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/40">
-              {visible.map((item) => {
-                const status = stockStatus(item);
+              {visible.map((p) => {
+                const status = estadoStock(p);
                 return (
-                  <tr
-                    key={item.code}
-                    className="transition-colors hover:bg-surface-container-low/60"
-                  >
+                  <tr key={p.id} className="transition-colors hover:bg-surface-container-low/60">
                     <td className={CELL}>
-                      <p className="text-body-md font-medium text-on-surface">
-                        {item.name}
-                      </p>
-                      <span className="font-mono text-mono-sm text-outline">
-                        {item.code}
-                      </span>
+                      <p className="text-body-md font-medium text-on-surface">{p.nombre}</p>
+                      <span className="font-mono text-mono-sm text-outline">{p.codigo}</span>
                     </td>
-                    <td
-                      className={`${CELL} text-body-md text-on-surface-variant`}
-                    >
-                      {item.category}
-                    </td>
+                    <td className={`${CELL} text-body-md text-on-surface-variant`}>{p.categoria}</td>
                     <td
                       className={`${CELL} text-body-md whitespace-nowrap tabular-nums ${STATUS[status].stockClassName}`}
                     >
-                      {item.stock} {item.unit}
+                      {p.existencia} {p.unidad}
                     </td>
                     <td
                       className={`${CELL} text-body-md whitespace-nowrap text-on-surface-variant tabular-nums`}
                     >
-                      {item.minimum} {item.unit}
+                      {p.minimo} {p.unidad}
                     </td>
                     <td
                       className={`${CELL} text-body-md whitespace-nowrap text-on-surface-variant tabular-nums`}
                     >
-                      {item.cost === undefined ? "—" : money.format(item.cost)}
+                      {p.costo === null ? "—" : money.format(p.costo)}
                     </td>
-                    <td
-                      className={`${CELL} text-body-md whitespace-nowrap text-on-surface tabular-nums`}
-                    >
-                      {item.price === undefined
-                        ? "—"
-                        : money.format(item.price)}
+                    <td className={`${CELL} text-body-md whitespace-nowrap text-on-surface tabular-nums`}>
+                      {p.precio === null ? "—" : money.format(p.precio)}
                     </td>
-                    <td
-                      className={`${CELL} text-body-md text-on-surface-variant`}
-                    >
-                      {item.zoneSlug
-                        ? (zoneName.get(item.zoneSlug) ?? "—")
-                        : "Sin asignar"}
+                    <td className={`${CELL} text-body-md text-on-surface-variant`}>
+                      {p.zona_slug ? (zoneName.get(p.zona_slug) ?? "—") : "Almacén general"}
                     </td>
                     <td className={`${CELL} whitespace-nowrap`}>
                       <StatusBadge compact tone={STATUS[status].tone}>
@@ -368,7 +282,8 @@ export function InventoryView({
                       {status !== "ok" ? (
                         <button
                           type="button"
-                          aria-label={`Reabastecer ${item.name}`}
+                          onClick={() => setEditando(p)}
+                          aria-label={`Reabastecer ${p.nombre}`}
                           className="mr-3 text-label-md text-primary hover:underline"
                         >
                           Reabastecer
@@ -376,7 +291,8 @@ export function InventoryView({
                       ) : null}
                       <button
                         type="button"
-                        aria-label={`Editar ${item.name}`}
+                        onClick={() => setEditando(p)}
+                        aria-label={`Editar ${p.nombre}`}
                         className="text-label-md text-on-surface-variant hover:text-on-surface"
                       >
                         Editar
@@ -387,12 +303,9 @@ export function InventoryView({
               })}
               {visible.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={9}
-                    className="px-5 py-10 text-center text-body-md text-on-surface-variant"
-                  >
-                    {scoped.length === 0
-                      ? scope
+                  <td colSpan={9} className="px-5 py-10 text-center text-body-md text-on-surface-variant">
+                    {productos.length === 0
+                      ? zonaActual
                         ? "Esta zona todavía no tiene productos asignados."
                         : "El inventario está vacío. Importa un CSV o registra un producto."
                       : "Ningún producto coincide con los filtros."}
@@ -405,97 +318,32 @@ export function InventoryView({
         <TableFooter
           summary={
             visible.length > 0
-              ? `Mostrando 1–${visible.length} de ${scoped.length} productos`
-              : `Mostrando 0 de ${scoped.length} productos`
+              ? `Mostrando 1–${visible.length} de ${productos.length} productos`
+              : `Mostrando 0 de ${productos.length} productos`
           }
         />
       </div>
 
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="modal-nuevo-producto"
-        className="m-auto w-full max-w-lg rounded-lg border border-outline-variant/60 bg-surface-container-lowest p-6 text-on-surface shadow-xl backdrop:bg-scrim/40"
-      >
-        <div className="flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <h2 id="modal-nuevo-producto" className="text-title-lg">
-              Registrar nuevo producto
-            </h2>
-            <button
-              type="button"
-              aria-label="Cerrar"
-              onClick={() => dialogRef.current?.close()}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-control text-on-surface-variant hover:bg-surface-container-low"
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-          <form onSubmit={addProduct} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 text-label-md">
-              Nombre del producto
-              <input
-                name="name"
-                type="text"
-                required
-                placeholder="Ej. Mascarilla quirúrgica tricapa"
-                className={FIELD}
-              />
-            </label>
-            <label className="flex flex-col gap-1.5 text-label-md">
-              Categoría
-              <Select name="category" required defaultValue="">
-                <option value="" disabled>
-                  Selecciona una categoría
-                </option>
-                {INVENTORY_CATEGORIES.map((category) => (
-                  <option key={category}>{category}</option>
-                ))}
-              </Select>
-            </label>
-            <div className="grid grid-cols-2 gap-4">
-              <label className="flex flex-col gap-1.5 text-label-md">
-                Stock inicial
-                <input
-                  name="stock"
-                  type="number"
-                  required
-                  min={0}
-                  placeholder="50"
-                  className={FIELD}
-                />
-              </label>
-              <label className="flex flex-col gap-1.5 text-label-md">
-                Stock mínimo
-                <input
-                  name="minimum"
-                  type="number"
-                  required
-                  min={0}
-                  placeholder="20"
-                  className={FIELD}
-                />
-              </label>
-            </div>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <Button
-                variant="secondary"
-                onClick={() => dialogRef.current?.close()}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit">Guardar producto</Button>
-            </div>
-          </form>
-        </div>
-      </dialog>
+      {editando !== undefined ? (
+        <ProductoDialog
+          // Un diálogo nuevo por producto: limpia errores y confirmaciones
+          key={editando?.id ?? "nuevo"}
+          producto={editando}
+          zonas={zonas}
+          zonaActual={zonaActual}
+          zonaFija={zonaFija}
+          onClose={() => setEditando(undefined)}
+          onDone={(mensaje) => {
+            setEditando(undefined);
+            setToast(mensaje);
+          }}
+        />
+      ) : null}
 
       <div role="status" className="fixed right-6 bottom-6 z-30">
         {toast ? (
           <div className="flex items-center gap-3 rounded-md bg-inverse-surface px-4 py-3 text-inverse-on-surface shadow-lg">
-            <Icon
-              name="check_circle"
-              className="text-[20px] text-inverse-primary"
-            />
+            <Icon name="check_circle" className="text-[20px] text-inverse-primary" />
             <span className="text-body-md">{toast}</span>
           </div>
         ) : null}
@@ -504,13 +352,274 @@ export function InventoryView({
   );
 }
 
+/** Registrar (producto null) o editar un producto. */
+function ProductoDialog({
+  producto,
+  zonas,
+  zonaActual,
+  zonaFija,
+  onClose,
+  onDone,
+}: {
+  producto: Producto | null;
+  zonas: Zona[];
+  zonaActual: Zona | null;
+  zonaFija: boolean;
+  onClose: () => void;
+  onDone: (mensaje: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const [enviando, startTransition] = useTransition();
+
+  // Al desmontarse el elemento sale del DOM y el modal se cierra solo; un
+  // close() aquí dispararía onClose (y en modo estricto lo cerraría de más).
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  const nombreZona = (slug: string | null) =>
+    slug ? (zonas.find((z) => z.slug === slug)?.nombre ?? slug) : "Almacén general";
+
+  const guardar = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const datos = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const r = await guardarProducto({ error: null }, datos);
+      if (r.error) setError(r.error);
+      else onDone(r.mensaje ?? "Producto guardado");
+    });
+  };
+
+  const eliminar = () => {
+    if (!producto) return;
+    const datos = new FormData();
+    datos.set("id", String(producto.id));
+    startTransition(async () => {
+      const r = await eliminarProducto({ error: null }, datos);
+      if (r.error) setError(r.error);
+      else onDone(r.mensaje ?? "Producto eliminado");
+    });
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      aria-labelledby="modal-producto"
+      className="m-auto w-full max-w-lg rounded-lg border border-outline-variant/60 bg-surface-container-lowest p-6 text-on-surface shadow-xl backdrop:bg-scrim/40"
+    >
+      <div className="flex flex-col gap-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 id="modal-producto" className="text-title-lg">
+              {producto ? "Editar producto" : "Registrar nuevo producto"}
+            </h2>
+            {producto ? (
+              <span className="font-mono text-mono-sm text-outline">{producto.codigo}</span>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            aria-label="Cerrar"
+            onClick={onClose}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-control text-on-surface-variant hover:bg-surface-container-low"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+
+        <form onSubmit={guardar} className="flex flex-col gap-4">
+          {producto ? <input type="hidden" name="id" value={producto.id} /> : null}
+          <label className="flex flex-col gap-1.5 text-label-md">
+            Nombre del producto
+            <input
+              name="nombre"
+              type="text"
+              required
+              autoComplete="off"
+              defaultValue={producto?.nombre}
+              placeholder="Ej. Mascarilla quirúrgica tricapa"
+              className={FIELD}
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-4">
+            <label className="flex flex-col gap-1.5 text-label-md">
+              Categoría
+              <Select name="categoria" required defaultValue={producto?.categoria ?? ""}>
+                <option value="" disabled>
+                  Selecciona una categoría
+                </option>
+                {CATEGORIAS.map((categoria) => (
+                  <option key={categoria}>{categoria}</option>
+                ))}
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-label-md">
+              Zona
+              {zonaFija ? (
+                // La cuenta de zona no la elige: el servidor usa la de la sesión
+                <input
+                  value={nombreZona(producto?.zona_slug ?? zonaActual?.slug ?? null)}
+                  readOnly
+                  disabled
+                  className={FIELD}
+                />
+              ) : (
+                <Select
+                  name="zona"
+                  defaultValue={producto ? (producto.zona_slug ?? "") : (zonaActual?.slug ?? "")}
+                >
+                  <option value="">Almacén general</option>
+                  {zonas.map((zona) => (
+                    <option key={zona.slug} value={zona.slug}>
+                      {zona.nombre_corto}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </label>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <label className="flex flex-col gap-1.5 text-label-md">
+              Stock actual
+              <input
+                name="existencia"
+                type="number"
+                inputMode="numeric"
+                required
+                min={0}
+                step={1}
+                autoFocus={Boolean(producto)}
+                defaultValue={producto?.existencia}
+                placeholder="50"
+                className={`${FIELD} tabular-nums`}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-label-md">
+              Stock mínimo
+              <input
+                name="minimo"
+                type="number"
+                inputMode="numeric"
+                required
+                min={0}
+                step={1}
+                defaultValue={producto?.minimo}
+                placeholder="20"
+                className={`${FIELD} tabular-nums`}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-label-md">
+              Unidad
+              <input
+                name="unidad"
+                type="text"
+                required
+                autoComplete="off"
+                defaultValue={producto?.unidad ?? "pzas"}
+                className={FIELD}
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <label className="flex flex-col gap-1.5 text-label-md">
+              <span>
+                Costo de compra <span className="text-on-surface-variant">(opcional)</span>
+              </span>
+              <input
+                name="costo"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={0.01}
+                defaultValue={producto?.costo ?? ""}
+                placeholder="$0.00"
+                className={`${FIELD} tabular-nums`}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-label-md">
+              <span>
+                Precio de venta <span className="text-on-surface-variant">(opcional)</span>
+              </span>
+              <input
+                name="precio"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={0.01}
+                defaultValue={producto?.precio ?? ""}
+                placeholder="$0.00"
+                className={`${FIELD} tabular-nums`}
+              />
+            </label>
+          </div>
+
+          {error ? (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-control bg-error-container px-3 py-2 text-body-md text-on-error-container"
+            >
+              <Icon name="warning" className="mt-0.5 text-[18px]" />
+              {error}
+            </p>
+          ) : null}
+
+          {confirmando ? (
+            <div className="flex flex-col gap-3 rounded-md bg-error-container/40 p-3.5">
+              <p className="text-body-sm text-on-surface">
+                ¿Eliminar <strong>{producto?.nombre}</strong> del inventario? No se puede deshacer.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2.5">
+                <Button variant="secondary" onClick={() => setConfirmando(false)} disabled={enviando}>
+                  Cancelar
+                </Button>
+                <Button
+                  icon="delete"
+                  onClick={eliminar}
+                  disabled={enviando}
+                  className="bg-error! hover:opacity-90 disabled:opacity-60"
+                >
+                  {enviando ? "Eliminando…" : "Eliminar"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              {producto ? (
+                <Button
+                  variant="secondary"
+                  icon="delete"
+                  onClick={() => setConfirmando(true)}
+                  disabled={enviando}
+                >
+                  Eliminar
+                </Button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-3">
+                <Button variant="secondary" onClick={onClose} disabled={enviando}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={enviando} className="disabled:opacity-60">
+                  {enviando ? "Guardando…" : producto ? "Guardar cambios" : "Guardar producto"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </form>
+      </div>
+    </dialog>
+  );
+}
+
 function Select({ children, ...props }: ComponentProps<"select">) {
   return (
     <div className="relative">
-      <select
-        className={`${FIELD} w-full cursor-pointer appearance-none pr-9`}
-        {...props}
-      >
+      <select className={`${FIELD} w-full cursor-pointer appearance-none pr-9`} {...props}>
         {children}
       </select>
       <Icon

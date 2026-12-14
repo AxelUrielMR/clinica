@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { requerirSesion } from "@/lib/auth";
 import { listarVales, type EstadoVale } from "@/lib/vales";
+import { getVista } from "@/lib/vista";
 import { ESTADO_VALE, formatoFecha, formatoHora } from "@/lib/vales-formato";
 
 export const metadata: Metadata = { title: "Vales de insumos" };
@@ -49,7 +50,8 @@ async function ListaVales({ searchParams }: Props) {
 
   let vales;
   try {
-    vales = await listarVales({ estado });
+    // Dirección viendo una zona: solo los vales de esa zona
+    vales = await listarVales({ estado, zona: (await getVista()) ?? undefined });
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>

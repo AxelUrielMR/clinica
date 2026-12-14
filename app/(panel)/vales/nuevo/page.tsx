@@ -3,18 +3,14 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ValeForm } from "@/components/vales/vale-form";
 import { requerirSesion } from "@/lib/auth";
-import { inventory } from "@/lib/inventory-data";
+import { nombresInsumos } from "@/lib/inventario";
 import { zonasParaVale } from "@/lib/vales";
 import { ahoraEnMexico } from "@/lib/vales-formato";
+import { getVista } from "@/lib/vista";
 
 export const metadata: Metadata = { title: "Nuevo vale de insumos" };
 
 type Props = { searchParams: Promise<{ zona?: string }> };
-
-/** Nombres del inventario, sin repetir, para sugerir en el formulario. */
-const INSUMOS = [...new Set(inventory.map((item) => item.name))].sort((a, b) =>
-  a.localeCompare(b, "es"),
-);
 
 export default function NuevoValePage({ searchParams }: Props) {
   return (
@@ -40,23 +36,25 @@ async function Formulario({ searchParams }: Props) {
   const sesion = await requerirSesion();
   const { zona: zonaPedida } = await searchParams;
 
-  let zonas;
+  let zonas, insumos, vista;
   try {
-    zonas = await zonasParaVale();
+    [zonas, insumos, vista] = await Promise.all([zonasParaVale(), nombresInsumos(), getVista()]);
   } catch (error) {
     return (
       <p role="alert" className="text-body-md text-error">
-        No se pudieron cargar las zonas. {(error as Error).message}
+        No se pudo cargar el formulario. {(error as Error).message}
       </p>
     );
   }
 
-  // Una cuenta de zona solo pide para la suya; Dirección elige.
+  // Una cuenta de zona solo pide para la suya; Dirección elige (de inicio,
+  // la de la URL o la que está viendo).
   const zonaFija = !sesion.direccion;
+  const pedida = zonaPedida ?? vista;
   const zonaInicial = zonaFija
     ? (sesion.zona ?? "")
-    : zonas.some((z) => z.slug === zonaPedida)
-      ? zonaPedida!
+    : zonas.some((z) => z.slug === pedida)
+      ? pedida!
       : "";
   const { fecha, hora } = ahoraEnMexico();
 
@@ -67,7 +65,7 @@ async function Formulario({ searchParams }: Props) {
       zonaFija={zonaFija}
       fecha={fecha}
       hora={hora}
-      insumos={INSUMOS}
+      insumos={insumos}
     />
   );
 }

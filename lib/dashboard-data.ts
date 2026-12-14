@@ -1,5 +1,4 @@
 import type { IconName } from "@/components/ui/icon";
-import { itemsBelowMinimum, stockStatus } from "./inventory-data";
 
 /**
  * Datos de ejemplo del panel. Todavía no hay backend: cuando exista,
@@ -16,17 +15,6 @@ export type Zone = {
   manager: string;
   /** Acción principal del detalle, p. ej. "Programar cirugía" */
   scheduleLabel?: string;
-};
-
-export type StockSeverity = "critico" | "bajo";
-
-export type StockAlert = {
-  item: string;
-  zone: string;
-  remaining: number;
-  unit: string;
-  minimum: number;
-  severity: StockSeverity;
 };
 
 export const unreadNotifications = 3;
@@ -73,19 +61,3 @@ export const zones: Zone[] = [
     manager: "Dr. Carlos Ramírez",
   },
 ];
-
-const belowMinimum = itemsBelowMinimum();
-
-/** Total de insumos por debajo del mínimo (sale del inventario). */
-export const stockAlertCount = belowMinimum.length;
-
-/** Los insumos más urgentes, para el resumen de Inicio. */
-export const stockAlerts: StockAlert[] = belowMinimum.slice(0, 4).map((item) => ({
-  item: item.name,
-  zone: zones.find((zone) => zone.slug === item.zoneSlug)?.shortName ?? "—",
-  remaining: item.stock,
-  unit: item.unit,
-  minimum: item.minimum,
-  severity: stockStatus(item) === "critico" ? "critico" : "bajo",
-}));
-

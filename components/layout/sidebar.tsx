@@ -2,20 +2,16 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import logo from "@/media/logo.jpeg";
-import { stockAlertCount, zones } from "@/lib/dashboard-data";
+import { zones } from "@/lib/dashboard-data";
+import { productosBajoMinimo } from "@/lib/inventario";
+import type { IconName } from "@/components/ui/icon";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { ActiveNavList, NavList } from "./nav-links";
-import { SessionSwitcher } from "./session-switcher";
+import { zonaVisible } from "@/lib/vista";
+import { VistaSidebar } from "./cuenta";
 
 /** Contenido del sidebar; lo comparten la columna fija y el menú móvil. */
 export function SidebarContent() {
-  const badges = { "/inventario": stockAlertCount };
-  const sessionZones = zones.map(({ slug, name, manager }) => ({
-    slug,
-    name,
-    manager,
-  }));
-
   return (
     <div className="flex h-full flex-col justify-between">
       <div className="flex flex-col gap-6 p-5">
@@ -40,21 +36,18 @@ export function SidebarContent() {
 
         {/* usePathname puede suspender en rutas con params dinámicos */}
         <Suspense
-          fallback={
-            <NavList items={NAV_ITEMS} badges={badges} pathname={null} />
-          }
+          fallback={<NavList items={NAV_ITEMS} pathname={null} />}
         >
-          <ActiveNavList
-            items={NAV_ITEMS}
-            badges={badges}
+          <NavConAlertas
             zones={zones.map(({ slug, name, icon }) => ({ slug, name, icon }))}
           />
         </Suspense>
       </div>
 
-      <div className="border-t border-outline-variant/50 p-5">
-        <SessionSwitcher zones={sessionZones} />
-      </div>
+      {/* Lee la sesión: va dentro de Suspense */}
+      <Suspense fallback={null}>
+        <VistaSidebar />
+      </Suspense>
     </div>
   );
 }
@@ -64,5 +57,26 @@ export function Sidebar() {
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 overflow-y-auto border-r border-outline-variant/60 bg-surface-container-lowest lg:block">
       <SidebarContent />
     </aside>
+  );
+}
+
+/** El menú con el número de productos por debajo del mínimo. */
+async function NavConAlertas({
+  zones,
+}: {
+  zones: { slug: string; name: string; icon: IconName }[];
+}) {
+  // Sin sesión o sin migraciones, el menú se muestra sin contador
+  const [alertas, zonaMenu] = await Promise.all([
+    productosBajoMinimo().catch(() => []),
+    zonaVisible(),
+  ]);
+  return (
+    <ActiveNavList
+      items={NAV_ITEMS}
+      badges={{ "/inventario": alertas.length }}
+      zones={zones}
+      zonaMenu={zonaMenu}
+    />
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -7,10 +8,10 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import {
   activePatients,
   estimatedSavingsMxn,
-  stockAlertCount,
-  stockAlerts,
   zones,
 } from "@/lib/dashboard-data";
+import { productosBajoMinimo } from "@/lib/inventario";
+import { estadoStock } from "@/lib/inventario-formato";
 import { NAV_ITEMS } from "@/lib/navigation";
 
 export const metadata: Metadata = { title: "Inicio" };
@@ -30,7 +31,7 @@ export default function InicioPage() {
   const quickLinkHints: Record<string, string> = {
     "/zonas": `${zones.length} áreas activas`,
     "/vales": "Solicitudes de las zonas",
-    "/inventario": `${stockAlertCount} alertas`,
+    "/inventario": "Existencias y alertas",
     "/proveedores": "Comparativa",
     "/pacientes": `${activePatients.count} activos`,
     "/configuracion": "Usuarios y roles",
@@ -80,7 +81,9 @@ export default function InicioPage() {
         >
           <div className="flex flex-col gap-1">
             <p className="text-display-lg text-error tabular-nums">
-              {stockAlertCount}
+              <Suspense fallback="—">
+                <ConteoAlertas />
+              </Suspense>
             </p>
             <span className="text-label-md text-error">
               Requieren reposición
@@ -110,34 +113,13 @@ export default function InicioPage() {
             href="/inventario"
             linkLabel="Ver todo"
           />
-          {stockAlerts.length === 0 ? (
-            <p className="text-body-md text-on-surface-variant">
-              Sin insumos por debajo del mínimo.
-            </p>
-          ) : null}
-          <ul className="divide-y divide-outline-variant/40">
-            {stockAlerts.map((alert) => (
-              <li
-                key={alert.item}
-                className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div>
-                  <p className="text-body-md font-medium text-on-surface">
-                    {alert.item}
-                  </p>
-                  <p className="text-body-sm text-on-surface-variant">
-                    {alert.zone} · Quedan {alert.remaining} {alert.unit} (mín.{" "}
-                    {alert.minimum})
-                  </p>
-                </div>
-                {alert.severity === "critico" ? (
-                  <StatusBadge tone="error">Crítico</StatusBadge>
-                ) : (
-                  <StatusBadge tone="warning">Bajo</StatusBadge>
-                )}
-              </li>
-            ))}
-          </ul>
+          <Suspense
+            fallback={
+              <p className="text-body-md text-on-surface-variant">Cargando alertas…</p>
+            }
+          >
+            <ListaAlertas />
+          </Suspense>
         </div>
       </section>
 
@@ -225,5 +207,56 @@ function PanelHeading({
         <Icon name="arrow_forward" className="text-[16px]" />
       </Link>
     </div>
+  );
+}
+
+async function ConteoAlertas() {
+  const alertas = await productosBajoMinimo().catch(() => null);
+  return alertas ? alertas.length : "—";
+}
+
+/** Los 4 insumos más urgentes por debajo del mínimo. */
+async function ListaAlertas() {
+  let alertas;
+  try {
+    alertas = await productosBajoMinimo();
+  } catch (error) {
+    return (
+      <p role="alert" className="text-body-md text-error">
+        No se pudieron cargar las alertas. {(error as Error).message}
+      </p>
+    );
+  }
+  if (alertas.length === 0) {
+    return (
+      <p className="text-body-md text-on-surface-variant">
+        Sin insumos por debajo del mínimo.
+      </p>
+    );
+  }
+
+  const zonaCorta = new Map(zones.map((zone) => [zone.slug, zone.shortName]));
+  return (
+    <ul className="divide-y divide-outline-variant/40">
+      {alertas.slice(0, 4).map((p) => (
+        <li
+          key={p.id}
+          className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+        >
+          <div>
+            <p className="text-body-md font-medium text-on-surface">{p.nombre}</p>
+            <p className="text-body-sm text-on-surface-variant">
+              {p.zona_slug ? (zonaCorta.get(p.zona_slug) ?? "—") : "Almacén general"} ·
+              Quedan {p.existencia} {p.unidad} (mín. {p.minimo})
+            </p>
+          </div>
+          {estadoStock(p) === "critico" ? (
+            <StatusBadge tone="error">Crítico</StatusBadge>
+          ) : (
+            <StatusBadge tone="warning">Bajo</StatusBadge>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

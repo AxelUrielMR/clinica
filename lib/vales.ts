@@ -49,8 +49,9 @@ const COLUMNAS_RESUMEN =
  */
 export async function listarVales({
   estado,
+  zona,
   limite = 200,
-}: { estado?: EstadoVale; limite?: number } = {}) {
+}: { estado?: EstadoVale; zona?: string; limite?: number } = {}) {
   const supabase = await crearClienteSupabase();
   let consulta = supabase
     .from("vales")
@@ -58,6 +59,7 @@ export async function listarVales({
     .order("creado_en", { ascending: false })
     .limit(limite);
   if (estado) consulta = consulta.eq("estado", estado);
+  if (zona) consulta = consulta.eq("zona_slug", zona);
 
   const { data, error } = await consulta.overrideTypes<ValeResumen[], { merge: false }>();
   if (error) throw new Error(mensajeError(error));

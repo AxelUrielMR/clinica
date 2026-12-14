@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ZoneCosts } from "@/components/zonas/zone-costs";
 import { zones } from "@/lib/dashboard-data";
 import { getZoneCosts } from "@/lib/zone-costs-data";
-import { PATIENT_STATUS } from "@/lib/patients-data";
+import { ESTADO_PACIENTE } from "@/lib/pacientes-formato";
 import { getZoneDetail, initials } from "@/lib/zone-detail-data";
 
 type Props = { params: Promise<{ zona: string }> };
@@ -108,9 +108,9 @@ export default async function ZonaDetallePage({ params }: Props) {
                       <td className="px-5 py-3.5">
                         <StatusBadge
                           compact
-                          tone={PATIENT_STATUS[patient.status].tone}
+                          tone={ESTADO_PACIENTE[patient.status].tone}
                         >
-                          {PATIENT_STATUS[patient.status].label}
+                          {ESTADO_PACIENTE[patient.status].label}
                         </StatusBadge>
                       </td>
                     </tr>
