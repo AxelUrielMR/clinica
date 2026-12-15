@@ -4,7 +4,10 @@ export type NavItem = {
   href: string;
   label: string;
   icon: IconName;
-  /** Texto del buscador del topbar dentro de este módulo. */
+  /**
+   * Texto del buscador del topbar dentro de este módulo. Sin él, el módulo
+   * no tiene buscador: la vista debe leer `?q=` para filtrar.
+   */
   searchPlaceholder?: string;
 };
 
@@ -15,32 +18,28 @@ export const NAV_ITEMS = [
     href: "/inventario",
     label: "Inventario",
     icon: "inventory_2",
-    searchPlaceholder: "Buscar producto, código o lote...",
+    searchPlaceholder: "Buscar producto, código o categoría...",
   },
   {
     href: "/proveedores",
     label: "Proveedores",
     icon: "local_shipping",
-    searchPlaceholder: "Buscar proveedor o insumo...",
   },
   {
     href: "/cirugias",
     label: "Cirugías",
     icon: "surgical",
-    searchPlaceholder: "Buscar cirugía o paciente...",
+    searchPlaceholder: "Buscar paciente, procedimiento o médico...",
   },
   {
     href: "/pacientes",
     label: "Pacientes",
     icon: "personal_injury",
-    searchPlaceholder: "Buscar paciente por nombre o médico...",
+    searchPlaceholder: "Buscar paciente, expediente o médico...",
   },
   {
     href: "/configuracion",
     label: "Configuración",
     icon: "settings",
-    searchPlaceholder: "Buscar usuario o rol...",
   },
 ] as const satisfies readonly NavItem[];
-
-export const DEFAULT_SEARCH_PLACEHOLDER = "Buscar paciente, insumo o folio...";

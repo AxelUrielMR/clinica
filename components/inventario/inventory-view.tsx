@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type FormEvent,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   eliminarProducto,
   guardarProducto,
@@ -26,6 +27,7 @@ import {
   type EstadoStock,
   type Producto,
 } from "@/lib/inventario-formato";
+import { coincide } from "@/lib/texto";
 import type { Zona } from "@/lib/zonas";
 
 const STATUS: Record<EstadoStock, { label: string; tone: BadgeTone; stockClassName: string }> = {
@@ -81,6 +83,8 @@ export function InventoryView({
   const [editando, setEditando] = useState<Producto | null | undefined>(undefined);
   const [importando, startImport] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+  // Lo que se escribe en el buscador del topbar
+  const busqueda = useSearchParams().get("q") ?? "";
 
   useEffect(() => {
     if (!toast) return;
@@ -96,6 +100,7 @@ export function InventoryView({
     if (zoneFilter === ALMACEN && p.zona_slug !== null) return false;
     if (zoneFilter && zoneFilter !== ALMACEN && p.zona_slug !== zoneFilter) return false;
     if (categoryFilter && p.categoria !== categoryFilter) return false;
+    if (!coincide(`${p.codigo} ${p.nombre} ${p.categoria}`, busqueda)) return false;
     if (statusFilter === "alertas") return status !== "ok";
     return statusFilter === "todos" || status === statusFilter;
   });

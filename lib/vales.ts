@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { crearClienteSupabase } from "./supabase/server";
 
 /** Los valores del enum `public.estado_vale`. */
@@ -123,7 +124,9 @@ export type Notificacion = {
  * autorizar. Zona: vales autorizados por recibir y rechazos de la última
  * semana.
  */
-export async function notificacionesDe(esDireccion: boolean): Promise<Notificacion[]> {
+export const notificacionesDe = cache(async function notificacionesDe(
+  esDireccion: boolean,
+): Promise<Notificacion[]> {
   const supabase = await crearClienteSupabase();
   const columnas =
     "id, estado, solicitante, creado_en, resuelto_en, zona:zonas(nombre_corto), items:vale_items(count)";
@@ -176,7 +179,7 @@ export async function notificacionesDe(esDireccion: boolean): Promise<Notificaci
       creado_en: fila.resuelto_en ?? fila.creado_en,
     };
   });
-}
+});
 
 /** Zonas a las que la cuenta puede pedir insumos. */
 export async function zonasParaVale() {

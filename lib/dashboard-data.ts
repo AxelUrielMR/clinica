@@ -17,12 +17,6 @@ export type Zone = {
   scheduleLabel?: string;
 };
 
-export const unreadNotifications = 3;
-
-export const activePatients = { count: 48, deltaVsYesterday: 4 };
-
-export const estimatedSavingsMxn = 38450;
-
 export const zones: Zone[] = [
   {
     slug: "quirofano",

@@ -42,11 +42,13 @@ export async function leerPerfil(
   supabase: Awaited<ReturnType<typeof crearClienteSupabase>>,
   id: string,
 ) {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("perfiles")
     .select("correo, nombre, direccion, zona_slug, activo")
     .eq("id", id)
     .maybeSingle<FilaPerfil>();
+  // Sin esto, un permiso faltante se ve como "cuenta desactivada".
+  if (error) console.error("No se pudo leer el perfil:", error.code, error.message);
   return data;
 }
 

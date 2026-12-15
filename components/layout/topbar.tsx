@@ -8,7 +8,6 @@ import {
   BackLinkOr,
   GlobalSearch,
   ModuleRootOnly,
-  SearchField,
 } from "./topbar-context";
 
 export function Topbar() {
@@ -20,7 +19,7 @@ export function Topbar() {
         </MobileNav>
         {/* Las vistas de detalle cambian el buscador por "Volver a…" y
             ocultan el selector de zona. usePathname puede suspender. */}
-        <Suspense fallback={<SearchField />}>
+        <Suspense fallback={null}>
           <BackLinkOr>
             <GlobalSearch />
           </BackLinkOr>

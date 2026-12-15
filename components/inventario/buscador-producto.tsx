@@ -4,16 +4,9 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { CAMPO } from "@/components/ui/estilos";
 import type { InsumoCargo } from "@/lib/cuentas-formato";
+import { normalizar } from "@/lib/texto";
 
 const MAXIMO_RESULTADOS = 60;
-
-/** Minúsculas y sin acentos, para buscar "jeringa" y encontrar "JERINGA". */
-function normalizar(texto: string) {
-  return texto
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-}
 
 /** Texto con que queda escrito un producto elegido. */
 export function etiquetaProducto(p: InsumoCargo) {

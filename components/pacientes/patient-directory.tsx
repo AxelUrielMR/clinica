@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { eliminarPaciente, type EstadoAccion } from "@/app/(panel)/pacientes/actions";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -12,6 +13,7 @@ import {
   formatoFechaCorta,
   type Paciente,
 } from "@/lib/pacientes-formato";
+import { coincide } from "@/lib/texto";
 import type { Zona } from "@/lib/zonas";
 
 const CARD =
@@ -36,9 +38,13 @@ export function PatientDirectory({
   const [seleccionadoId, setSeleccionadoId] = useState(seleccionadoInicial);
 
   const zonaPorSlug = new Map(zonas.map((zona) => [zona.slug, zona]));
-  const visibles = zonaFiltro
-    ? pacientes.filter((p) => p.zona_slug === zonaFiltro)
-    : pacientes;
+  // Lo que se escribe en el buscador del topbar
+  const busqueda = useSearchParams().get("q") ?? "";
+  const visibles = pacientes.filter(
+    (p) =>
+      (!zonaFiltro || p.zona_slug === zonaFiltro) &&
+      coincide(`${p.nombre} ${p.expediente} ${p.medico}`, busqueda),
+  );
   // Si el filtro oculta al paciente elegido, se muestra el primero visible
   const seleccionado = visibles.find((p) => p.id === seleccionadoId) ?? visibles[0];
 
@@ -159,7 +165,9 @@ export function PatientDirectory({
                     >
                       {pacientes.length === 0
                         ? "Todavía no hay pacientes registrados."
-                        : "No hay pacientes en esta zona."}
+                        : busqueda.trim()
+                          ? "Ningún paciente coincide con la búsqueda."
+                          : "No hay pacientes en esta zona."}
                     </td>
                   </tr>
                 ) : null}
@@ -169,7 +177,7 @@ export function PatientDirectory({
           <TableFooter
             summary={
               visibles.length > 0
-                ? `Mostrando 1–${visibles.length} de ${visibles.length} pacientes`
+                ? `Mostrando ${visibles.length} de ${pacientes.length} pacientes`
                 : "Mostrando 0 pacientes"
             }
           />

@@ -1,19 +1,19 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
-import {
-  DEFAULT_SEARCH_PLACEHOLDER,
-  NAV_ITEMS,
-  type NavItem,
-} from "@/lib/navigation";
+import { NAV_ITEMS, type NavItem } from "@/lib/navigation";
 
-export function SearchField({
-  placeholder = DEFAULT_SEARCH_PLACEHOLDER,
+function SearchField({
+  placeholder,
+  value,
+  onChange,
 }: {
-  placeholder?: string;
+  placeholder: string;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   return (
     <div className="relative flex-1">
@@ -24,20 +24,49 @@ export function SearchField({
       <input
         type="search"
         placeholder={placeholder}
-        aria-label="Buscador global"
+        aria-label={placeholder.replace(/\.+$/, "")}
+        value={value}
+        onChange={onChange ? (event) => onChange(event.target.value) : undefined}
         className="w-full rounded-control border border-transparent bg-surface-container-low py-2 pr-4 pl-9 text-body-md text-on-surface outline-none placeholder:text-outline focus:border-primary focus:bg-surface-container-lowest"
       />
     </div>
   );
 }
 
-/** Buscador cuyo texto de ayuda depende del módulo activo. */
+/**
+ * Buscador de los módulos que lo tienen (los que dan `searchPlaceholder`);
+ * en los demás no se muestra. Lo escrito queda
+ * en `?q=` de la URL (sin ir al servidor); cada vista lo lee con
+ * `useSearchParams` para filtrar.
+ */
 export function GlobalSearch() {
   const first = usePathname().split("/").filter(Boolean)[0] ?? "";
   const current: NavItem | undefined = NAV_ITEMS.find(
     (item) => item.href === `/${first}`,
   );
-  return <SearchField placeholder={current?.searchPlaceholder} />;
+  const q = useSearchParams().get("q") ?? "";
+  // Estado propio: useSearchParams se actualiza en una transición y el
+  // campo debe responder de inmediato a cada tecla.
+  const [texto, setTexto] = useState(q);
+  const [qPrevia, setQPrevia] = useState(q);
+  if (q !== qPrevia) {
+    // La URL cambió por fuera (otro módulo, atrás/adelante)
+    setQPrevia(q);
+    setTexto(q);
+  }
+
+  function cambiar(valor: string) {
+    setTexto(valor);
+    setQPrevia(valor.trim());
+    const params = new URLSearchParams(window.location.search);
+    if (valor.trim()) params.set("q", valor.trim());
+    else params.delete("q");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+  }
+
+  if (!current?.searchPlaceholder) return null;
+  return <SearchField placeholder={current.searchPlaceholder} value={texto} onChange={cambiar} />;
 }
 
 /**
