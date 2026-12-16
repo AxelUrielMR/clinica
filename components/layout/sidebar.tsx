@@ -4,7 +4,8 @@ import Link from "next/link";
 import logo from "@/media/logo.jpeg";
 import { zones } from "@/lib/dashboard-data";
 import { productosBajoMinimo } from "@/lib/inventario";
-import type { IconName } from "@/components/ui/icon";
+import { cerrarSesion } from "@/app/login/actions";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { ActiveNavList, NavList } from "./nav-links";
 import { zonaVisible } from "@/lib/vista";
@@ -41,6 +42,18 @@ export function SidebarContent() {
             zones={zones.map(({ slug, name, icon }) => ({ slug, name, icon }))}
           />
         </Suspense>
+      </div>
+
+      <div className="border-t border-outline-variant/50 p-5">
+        <form action={cerrarSesion}>
+          <button
+            type="submit"
+            className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-label-lg text-on-surface-variant transition-colors hover:bg-surface-container-low hover:text-error"
+          >
+            <Icon name="logout" className="text-[20px]" />
+            Cerrar sesión
+          </button>
+        </form>
       </div>
     </div>
   );
