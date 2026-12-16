@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { requerirSesion } from "@/lib/auth";
 import { listarProductos } from "@/lib/inventario";
 import { listarVales } from "@/lib/vales";
-import { getVista } from "@/lib/vista";
 import { listarZonas } from "@/lib/zonas";
 
 export const metadata: Metadata = { title: "Inventario" };
@@ -34,12 +33,11 @@ export default function InventarioPage() {
 async function Inventario() {
   const sesion = await requerirSesion();
 
-  let productos, zonas, vista, pendientes;
+  let productos, zonas, pendientes;
   try {
-    [productos, zonas, vista, pendientes] = await Promise.all([
+    [productos, zonas, pendientes] = await Promise.all([
       listarProductos(),
       listarZonas(),
-      getVista(),
       // Sin la tabla de pedidos, el inventario se muestra igual
       listarVales({ estado: "pendiente" }).catch(() => []),
     ]);
@@ -57,8 +55,8 @@ async function Inventario() {
     );
   }
 
-  // La zona de la cuenta, o la que Dirección está viendo
-  const zona = sesion.direccion ? vista : sesion.zona;
+  // La zona de la cuenta; Dirección ve todas
+  const zona = sesion.direccion ? null : sesion.zona;
   return (
     <InventoryView
       productos={zona ? productos.filter((p) => p.zona_slug === zona) : productos}

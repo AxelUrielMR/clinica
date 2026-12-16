@@ -39,7 +39,7 @@ export async function leerPaciente(id: number) {
 /**
  * Para el Inicio: pacientes sin alta y los que ingresaron hoy (`hoy`,
  * YYYY-MM-DD). RLS deja a cada zona contar solo los suyos; `zona` filtra
- * además (la vista de Dirección).
+ * además (la zona de la cuenta; null en Dirección).
  */
 export async function resumenPacientes(hoy: string, zona: string | null) {
   const supabase = await crearClienteSupabase();

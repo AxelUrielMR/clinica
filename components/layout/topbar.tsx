@@ -2,13 +2,9 @@ import { Suspense } from "react";
 import { MobileNav } from "./mobile-nav";
 import { Notificaciones } from "./notificaciones";
 import { BotonCampana } from "./notificaciones-menu";
-import { CuentaChip, VistaTopbar } from "./cuenta";
+import { CuentaChip } from "./cuenta";
 import { SidebarContent } from "./sidebar";
-import {
-  BackLinkOr,
-  GlobalSearch,
-  ModuleRootOnly,
-} from "./topbar-context";
+import { BackLinkOr, GlobalSearch } from "./topbar-context";
 
 export function Topbar() {
   return (
@@ -17,8 +13,8 @@ export function Topbar() {
         <MobileNav>
           <SidebarContent />
         </MobileNav>
-        {/* Las vistas de detalle cambian el buscador por "Volver a…" y
-            ocultan el selector de zona. usePathname puede suspender. */}
+        {/* Las vistas de detalle cambian el buscador por "Volver a…".
+            usePathname puede suspender. */}
         <Suspense fallback={null}>
           <BackLinkOr>
             <GlobalSearch />
@@ -27,13 +23,6 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Solo Dirección: elige qué zona ver */}
-        <Suspense fallback={null}>
-          <ModuleRootOnly>
-            <VistaTopbar />
-          </ModuleRootOnly>
-        </Suspense>
-
         {/* Lee la sesión: va dentro de Suspense */}
         <Suspense fallback={<BotonCampana total={0} />}>
           <Notificaciones />

@@ -93,8 +93,3 @@ export function BackLinkOr({ children }: { children: ReactNode }) {
     </Link>
   );
 }
-
-/** Oculta `children` en vistas de detalle. */
-export function ModuleRootOnly({ children }: { children: ReactNode }) {
-  return useParentModule() ? null : children;
-}

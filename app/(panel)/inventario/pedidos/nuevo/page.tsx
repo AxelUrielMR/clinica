@@ -7,7 +7,6 @@ import { insumosParaCargo } from "@/lib/cuentas";
 import { listarPacientes } from "@/lib/pacientes";
 import { zonasParaVale } from "@/lib/vales";
 import { ahoraEnMexico } from "@/lib/vales-formato";
-import { getVista } from "@/lib/vista";
 
 export const metadata: Metadata = { title: "Nuevo pedido a Dirección" };
 
@@ -38,12 +37,11 @@ async function Formulario({ searchParams }: Props) {
   const sesion = await requerirSesion();
   const { zona: zonaPedida } = await searchParams;
 
-  let zonas, insumos, vista, pacientes;
+  let zonas, insumos, pacientes;
   try {
-    [zonas, insumos, vista, pacientes] = await Promise.all([
+    [zonas, insumos, pacientes] = await Promise.all([
       zonasParaVale(),
       insumosParaCargo(),
-      getVista(),
       listarPacientes(),
     ]);
   } catch (error) {
@@ -55,9 +53,9 @@ async function Formulario({ searchParams }: Props) {
   }
 
   // Una cuenta de zona solo pide para la suya; Dirección elige (de inicio,
-  // la de la URL o la que está viendo).
+  // la de la URL).
   const zonaFija = !sesion.direccion;
-  const pedida = zonaPedida ?? vista;
+  const pedida = zonaPedida;
   const zonaInicial = zonaFija
     ? (sesion.zona ?? "")
     : zonas.some((z) => z.slug === pedida)

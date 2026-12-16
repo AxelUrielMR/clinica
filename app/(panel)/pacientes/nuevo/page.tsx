@@ -5,7 +5,6 @@ import { PatientForm } from "@/components/pacientes/patient-form";
 import { requerirSesion } from "@/lib/auth";
 import { listarZonas } from "@/lib/zonas";
 import { ahoraEnMexico } from "@/lib/vales-formato";
-import { getVista } from "@/lib/vista";
 
 export const metadata: Metadata = { title: "Registrar paciente" };
 
@@ -32,9 +31,9 @@ export default function NuevoPacientePage() {
 async function Formulario() {
   const sesion = await requerirSesion();
 
-  let zonas, vista;
+  let zonas;
   try {
-    [zonas, vista] = await Promise.all([listarZonas(), getVista()]);
+    zonas = await listarZonas();
   } catch (error) {
     return (
       <p role="alert" className="text-body-md text-error">
@@ -49,8 +48,6 @@ async function Formulario() {
     <PatientForm
       zonas={zonaFija ? zonas.filter((z) => z.slug === sesion.zona) : zonas}
       zonaFija={zonaFija}
-      // Dirección viendo una zona: esa zona ya elegida
-      zonaInicial={vista ?? undefined}
       hoy={ahoraEnMexico().fecha}
       hora={ahoraEnMexico().hora}
     />

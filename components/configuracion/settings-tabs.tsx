@@ -1,11 +1,15 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
+import { editarCuenta } from "@/app/(panel)/configuracion/actions";
+import { Button } from "@/components/ui/button";
+import { CAMPO } from "@/components/ui/estilos";
 import { Icon } from "@/components/ui/icon";
+import { Campo, ErrorFormulario, Modal, useAviso } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TableFooter } from "@/components/ui/table-footer";
-import type { Zone } from "@/lib/dashboard-data";
-import type { SystemUser } from "@/lib/users-data";
+import type { Perfil } from "@/lib/perfiles";
+import type { Zona } from "@/lib/zonas";
 
 const TABS = [
   { id: "usuarios", label: "Usuarios" },
@@ -21,11 +25,17 @@ const CARD =
 
 /** Pestañas de configuración; por ahora solo Usuarios tiene contenido. */
 export function SettingsTabs({
-  users,
-  zones,
+  perfiles,
+  zonas,
+  sesionId,
+  editable,
 }: {
-  users: SystemUser[];
-  zones: Zone[];
+  perfiles: Perfil[];
+  zonas: Zona[];
+  /** Cuenta en sesión, para marcarla en la lista */
+  sesionId: string;
+  /** Dirección: puede editar nombre y correo */
+  editable: boolean;
 }) {
   const [tab, setTab] = useState<TabId>("usuarios");
 
@@ -81,7 +91,12 @@ export function SettingsTabs({
         }
       >
         {tab === "usuarios" ? (
-          <UsersTable initialUsers={users} zones={zones} />
+          <UsersTable
+            perfiles={perfiles}
+            zonas={zonas}
+            sesionId={sesionId}
+            editable={editable}
+          />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface-container-lowest p-10 text-center">
             <span className="inline-flex h-11 w-11 items-center justify-center rounded-md bg-surface-container-low text-on-surface-variant">
@@ -102,22 +117,19 @@ export function SettingsTabs({
 }
 
 function UsersTable({
-  initialUsers,
-  zones,
+  perfiles,
+  zonas,
+  sesionId,
+  editable,
 }: {
-  initialUsers: SystemUser[];
-  zones: Zone[];
+  perfiles: Perfil[];
+  zonas: Zona[];
+  sesionId: string;
+  editable: boolean;
 }) {
-  // El cambio de estado es local: se pierde al recargar (aún no hay backend)
-  const [users, setUsers] = useState(initialUsers);
-  const zoneName = new Map(zones.map((zone) => [zone.slug, zone.name]));
-
-  const toggleActive = (id: string) =>
-    setUsers((current) =>
-      current.map((user) =>
-        user.id === id ? { ...user, active: !user.active } : user,
-      ),
-    );
+  const [editando, setEditando] = useState<Perfil | null>(null);
+  const [aviso, setAviso] = useAviso();
+  const zoneName = new Map(zonas.map((zona) => [zona.slug, zona.nombre]));
 
   return (
     <>
@@ -125,7 +137,7 @@ function UsersTable({
         <table className="w-full border-collapse text-left">
           <thead className="border-b border-outline-variant/60 bg-surface-container-low">
             <tr>
-              {["Nombre", "Rol", "Zona asignada", "Estado"].map((heading) => (
+              {["Nombre", "Acceso", "Estado"].map((heading) => (
                 <th
                   key={heading}
                   scope="col"
@@ -134,70 +146,154 @@ function UsersTable({
                   {heading}
                 </th>
               ))}
-              <th
-                scope="col"
-                className="px-5 py-3.5 text-right text-label-md text-on-surface-variant"
-              >
-                Acciones
-              </th>
+              {editable ? (
+                <th
+                  scope="col"
+                  className="px-5 py-3.5 text-right text-label-md text-on-surface-variant"
+                >
+                  Acciones
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-outline-variant/40">
-            {users.map((user) => (
+            {perfiles.map((perfil) => (
               <tr
-                key={user.id}
+                key={perfil.id}
                 className="transition-colors hover:bg-surface-container-low/60"
               >
                 <td className="px-5 py-3.5">
                   <p className="text-body-md font-medium text-on-surface">
-                    {user.name}
+                    {perfil.nombre || "Sin nombre"}
+                    {perfil.id === sesionId ? (
+                      <span className="text-body-sm font-normal text-on-surface-variant"> (tú)</span>
+                    ) : null}
                   </p>
                   <span className="text-body-sm text-on-surface-variant">
-                    {user.email}
+                    {perfil.correo}
                   </span>
                 </td>
-                <td className="px-5 py-3.5 text-body-md text-on-surface">
-                  {user.role}
-                </td>
                 <td className="px-5 py-3.5 text-body-md text-on-surface-variant">
-                  {user.zoneSlug
-                    ? (zoneName.get(user.zoneSlug) ?? "—")
-                    : "Todas las zonas"}
+                  {perfil.direccion
+                    ? "Dirección · todas las zonas"
+                    : perfil.zona_slug
+                      ? (zoneName.get(perfil.zona_slug) ?? perfil.zona_slug)
+                      : "Sin zona asignada"}
                 </td>
                 <td className="px-5 py-3.5 whitespace-nowrap">
-                  <StatusBadge compact tone={user.active ? "success" : "neutral"}>
-                    {user.active ? "Activo" : "Inactivo"}
+                  <StatusBadge compact tone={perfil.activo ? "success" : "neutral"}>
+                    {perfil.activo ? "Activo" : "Inactivo"}
                   </StatusBadge>
                 </td>
-                <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    aria-label={`Editar a ${user.name}`}
-                    className="mr-3 text-label-md text-primary hover:underline"
-                  >
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleActive(user.id)}
-                    aria-label={`${user.active ? "Desactivar" : "Reactivar"} a ${user.name}`}
-                    className={`text-label-md ${
-                      user.active
-                        ? "text-on-surface-variant hover:text-error"
-                        : "text-primary hover:underline"
-                    }`}
-                  >
-                    {user.active ? "Desactivar" : "Reactivar"}
-                  </button>
-                </td>
+                {editable ? (
+                  <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => setEditando(perfil)}
+                      aria-label={`Editar ${perfil.nombre || perfil.correo}`}
+                      className="text-label-md text-primary hover:underline"
+                    >
+                      Editar
+                    </button>
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <TableFooter
-        summary={`Mostrando 1–${users.length} de ${users.length} usuarios`}
+        summary={`${perfiles.length} ${perfiles.length === 1 ? "cuenta" : "cuentas"}`}
       />
+
+      {editando ? (
+        <EditarCuentaDialog
+          key={editando.id}
+          perfil={editando}
+          esPropia={editando.id === sesionId}
+          onClose={() => setEditando(null)}
+          onDone={(mensaje) => {
+            setEditando(null);
+            setAviso(mensaje);
+          }}
+        />
+      ) : null}
+
+      {aviso}
     </>
+  );
+}
+
+function EditarCuentaDialog({
+  perfil,
+  esPropia,
+  onClose,
+  onDone,
+}: {
+  perfil: Perfil;
+  esPropia: boolean;
+  onClose: () => void;
+  onDone: (mensaje: string) => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, startTransition] = useTransition();
+
+  const guardar = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const datos = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const r = await editarCuenta({ error: null }, datos);
+      if (r.error) setError(r.error);
+      else onDone(r.mensaje ?? "Cuenta actualizada");
+    });
+  };
+
+  return (
+    <Modal
+      titulo="Editar cuenta"
+      descripcion="El correo es con el que se inicia sesión; la contraseña no cambia."
+      onClose={onClose}
+    >
+      <form onSubmit={guardar} className="flex flex-col gap-4">
+        <input type="hidden" name="id" value={perfil.id} />
+        <Campo etiqueta="Nombre" ayuda="Como se muestra en el panel, p. ej. Quirófano.">
+          <input
+            name="nombre"
+            required
+            autoComplete="off"
+            defaultValue={perfil.nombre}
+            className={CAMPO}
+          />
+        </Campo>
+        <Campo
+          etiqueta="Correo"
+          ayuda={
+            esPropia
+              ? "Es tu cuenta: la próxima vez entra con el correo nuevo."
+              : "Avisa a la zona: la próxima vez entra con el correo nuevo."
+          }
+        >
+          <input
+            name="correo"
+            type="email"
+            required
+            autoComplete="off"
+            defaultValue={perfil.correo}
+            className={CAMPO}
+          />
+        </Campo>
+
+        <ErrorFormulario>{error}</ErrorFormulario>
+
+        <div className="flex justify-end gap-2.5 pt-2">
+          <Button variant="secondary" onClick={onClose} disabled={enviando}>
+            Cancelar
+          </Button>
+          <Button type="submit" icon="save" disabled={enviando} className="disabled:opacity-60">
+            {enviando ? "Guardando…" : "Guardar cambios"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

@@ -5,7 +5,6 @@ import { PatientDirectory } from "@/components/pacientes/patient-directory";
 import { ButtonLink } from "@/components/ui/button";
 import { requerirSesion } from "@/lib/auth";
 import { listarPacientes } from "@/lib/pacientes";
-import { getVista } from "@/lib/vista";
 import { listarZonas } from "@/lib/zonas";
 
 export const metadata: Metadata = { title: "Pacientes" };
@@ -40,9 +39,9 @@ async function Directorio({ searchParams }: Props) {
   const sesion = await requerirSesion();
   const { paciente } = await searchParams;
 
-  let pacientes, zonas, vista;
+  let pacientes, zonas;
   try {
-    [pacientes, zonas, vista] = await Promise.all([listarPacientes(), listarZonas(), getVista()]);
+    [pacientes, zonas] = await Promise.all([listarPacientes(), listarZonas()]);
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
@@ -53,10 +52,9 @@ async function Directorio({ searchParams }: Props) {
 
   return (
     <PatientDirectory
-      // Dirección viendo una zona: solo los de esa zona, sin filtros
-      pacientes={vista ? pacientes.filter((p) => p.zona_slug === vista) : pacientes}
+      pacientes={pacientes}
       zonas={zonas}
-      zonaFija={!sesion.direccion || vista !== null}
+      zonaFija={!sesion.direccion}
       seleccionadoInicial={paciente ? Number(paciente) : undefined}
     />
   );

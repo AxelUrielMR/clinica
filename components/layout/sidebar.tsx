@@ -8,7 +8,6 @@ import type { IconName } from "@/components/ui/icon";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { ActiveNavList, NavList } from "./nav-links";
 import { zonaVisible } from "@/lib/vista";
-import { VistaSidebar } from "./cuenta";
 
 /** Contenido del sidebar; lo comparten la columna fija y el menú móvil. */
 export function SidebarContent() {
@@ -43,11 +42,6 @@ export function SidebarContent() {
           />
         </Suspense>
       </div>
-
-      {/* Lee la sesión: va dentro de Suspense */}
-      <Suspense fallback={null}>
-        <VistaSidebar />
-      </Suspense>
     </div>
   );
 }
