@@ -24,10 +24,10 @@ const CARD =
 const ACCESOS: Record<string, string> = {
   "/zonas": "Áreas de la clínica",
   "/inventario": "Existencias y alertas",
-  "/proveedores": "Comparativa",
+  "/proveedores": "Cotizaciones y precios",
   "/cirugias": "Programación y tiempos",
   "/pacientes": "Directorio y cuentas",
-  "/configuracion": "Usuarios y roles",
+  "/configuracion": "Cuentas y zonas",
 };
 
 export default function InicioPage() {

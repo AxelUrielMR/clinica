@@ -7,7 +7,7 @@ import { eliminarPaciente, type EstadoAccion } from "@/app/(panel)/pacientes/act
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { TableFooter } from "@/components/ui/table-footer";
+import { TableFooter, resumenPagina, usePaginacion } from "@/components/ui/table-footer";
 import {
   ESTADO_PACIENTE,
   formatoFechaCorta,
@@ -40,13 +40,14 @@ export function PatientDirectory({
   const zonaPorSlug = new Map(zonas.map((zona) => [zona.slug, zona]));
   // Lo que se escribe en el buscador del topbar
   const busqueda = useSearchParams().get("q") ?? "";
-  const visibles = pacientes.filter(
+  const filtrados = pacientes.filter(
     (p) =>
       (!zonaFiltro || p.zona_slug === zonaFiltro) &&
       coincide(`${p.nombre} ${p.expediente} ${p.medico}`, busqueda),
   );
+  const [visibles, paginacion] = usePaginacion(filtrados, `${zonaFiltro}|${busqueda}`);
   // Si el filtro oculta al paciente elegido, se muestra el primero visible
-  const seleccionado = visibles.find((p) => p.id === seleccionadoId) ?? visibles[0];
+  const seleccionado = filtrados.find((p) => p.id === seleccionadoId) ?? visibles[0];
 
   const filtros = [
     { value: null, label: `Todos (${pacientes.length})` },
@@ -175,11 +176,8 @@ export function PatientDirectory({
             </table>
           </div>
           <TableFooter
-            summary={
-              visibles.length > 0
-                ? `Mostrando ${visibles.length} de ${pacientes.length} pacientes`
-                : "Mostrando 0 pacientes"
-            }
+            summary={resumenPagina(paginacion, ["paciente", "pacientes"], pacientes.length)}
+            paginacion={paginacion}
           />
         </div>
 

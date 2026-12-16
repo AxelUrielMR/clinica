@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SettingsTabs } from "@/components/configuracion/settings-tabs";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { CARD } from "@/components/ui/estilos";
 import { requerirSesion } from "@/lib/auth";
 import { listarPerfiles } from "@/lib/perfiles";
@@ -10,7 +9,9 @@ import { listarZonas } from "@/lib/zonas";
 
 export const metadata: Metadata = { title: "Configuración" };
 
-export default function ConfiguracionPage() {
+type Props = { searchParams: Promise<{ tab?: string }> };
+
+export default function ConfiguracionPage({ searchParams }: Props) {
   return (
     <>
       <PageHeader
@@ -19,20 +20,20 @@ export default function ConfiguracionPage() {
           { label: "Configuración" },
         ]}
         title="Configuración del sistema"
-        actions={<Button icon="person_add">Invitar usuario</Button>}
       />
       {/* Lee la sesión y la base de datos: va dentro de Suspense */}
       <Suspense
-        fallback={<p className="text-body-md text-on-surface-variant">Cargando cuentas…</p>}
+        fallback={<p className="text-body-md text-on-surface-variant">Cargando configuración…</p>}
       >
-        <Configuracion />
+        <Configuracion searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Configuracion() {
+async function Configuracion({ searchParams }: Props) {
   const sesion = await requerirSesion();
+  const { tab } = await searchParams;
 
   let perfiles, zonas;
   try {
@@ -40,7 +41,7 @@ async function Configuracion() {
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
-        No se pudieron cargar las cuentas. {(error as Error).message}
+        No se pudo cargar la configuración. {(error as Error).message}
       </p>
     );
   }
@@ -51,6 +52,7 @@ async function Configuracion() {
       zonas={zonas}
       sesionId={sesion.id}
       editable={sesion.direccion}
+      tabInicial={tab === "zonas" ? "zonas" : "usuarios"}
     />
   );
 }

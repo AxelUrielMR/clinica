@@ -24,28 +24,35 @@ import {
   minutosEntre,
   marcaActual,
 } from "@/lib/cuentas-formato";
-import { zones } from "@/lib/dashboard-data";
 import { ESTADO_PACIENTE } from "@/lib/pacientes-formato";
 import { ahoraEnMexico, formatoHora } from "@/lib/vales-formato";
+import { listarZonas } from "@/lib/zonas";
 
 type Props = { params: Promise<{ zona: string }> };
 
-export function generateStaticParams() {
-  return zones.map((zone) => ({ zona: zone.slug }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { zona } = await params;
-  const zone = zones.find((z) => z.slug === zona);
-  return { title: zone ? `Detalle de Zona: ${zone.name}` : "Zonas" };
+  const zonas = await listarZonas().catch(() => []);
+  const encontrada = zonas.find((z) => z.slug === zona);
+  return { title: encontrada ? `Detalle de Zona: ${encontrada.nombre}` : "Zonas" };
 }
 
 const QUIROFANO = "quirofano";
 
-export default async function ZonaDetallePage({ params }: Props) {
-  const { zona } = await params;
-  const zone = zones.find((z) => z.slug === zona);
-  if (!zone) notFound();
+export default function ZonaDetallePage({ params }: Props) {
+  return (
+    <Suspense
+      fallback={<p className="text-body-md text-on-surface-variant">Cargando zona…</p>}
+    >
+      <Zona params={params} />
+    </Suspense>
+  );
+}
+
+async function Zona({ params }: Props) {
+  const { zona: slug } = await params;
+  const zona = (await listarZonas()).find((z) => z.slug === slug);
+  if (!zona) notFound();
 
   return (
     <>
@@ -53,31 +60,27 @@ export default async function ZonaDetallePage({ params }: Props) {
         breadcrumbs={[
           { label: "Inicio", href: "/" },
           { label: "Zonas", href: "/zonas" },
-          { label: zone.name },
+          { label: zona.nombre },
         ]}
-        title={zone.name}
+        title={zona.nombre}
         actions={
           <>
             <ButtonLink
-              href={`/inventario/pedidos/nuevo?zona=${zone.slug}`}
+              href={`/inventario/pedidos/nuevo?zona=${zona.slug}`}
               variant="secondary"
               icon="inventory_2"
             >
               Solicitar insumo
             </ButtonLink>
-            {zone.slug === QUIROFANO ? (
+            {zona.slug === QUIROFANO ? (
               <ButtonLink href="/cirugias/nueva" icon="add">
-                {zone.scheduleLabel ?? "Programar cirugía"}
+                {zona.etiqueta_agenda ?? "Programar cirugía"}
               </ButtonLink>
             ) : null}
           </>
         }
       />
-      <Suspense
-        fallback={<p className="text-body-md text-on-surface-variant">Cargando zona…</p>}
-      >
-        <DetalleZona slug={zone.slug} nombre={zone.name} />
-      </Suspense>
+      <DetalleZona slug={zona.slug} nombre={zona.nombre} />
     </>
   );
 }

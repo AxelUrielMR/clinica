@@ -1,6 +1,7 @@
 import { Icon, type IconName } from "@/components/ui/icon";
 import { getSesion } from "@/lib/auth";
-import { zones } from "@/lib/dashboard-data";
+import { listarZonas } from "@/lib/zonas";
+import { iconoDeZona } from "@/lib/zonas-formato";
 
 /**
  * Cuenta del topbar: la de la sesión. Para ver otra zona hay que salir y
@@ -14,8 +15,13 @@ export async function CuentaChip() {
   if (sesion.direccion) {
     cuenta = { nombre: sesion.nombre, detalle: "Dirección · todas las zonas", icon: "domain" };
   } else {
-    const zona = zones.find((z) => z.slug === sesion.zona);
-    cuenta = { nombre: sesion.nombre, detalle: zona?.name ?? "Zona", icon: zona?.icon ?? "domain" };
+    const zonas = await listarZonas().catch(() => []);
+    const zona = zonas.find((z) => z.slug === sesion.zona);
+    cuenta = {
+      nombre: sesion.nombre,
+      detalle: zona?.nombre ?? "Zona",
+      icon: iconoDeZona(zona?.icono ?? ""),
+    };
   }
 
   return (

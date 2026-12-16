@@ -19,7 +19,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
-import { TableFooter } from "@/components/ui/table-footer";
+import { TableFooter, resumenPagina, usePaginacion } from "@/components/ui/table-footer";
 import { decodeCsv, parseInventoryCsv } from "@/lib/inventory-csv";
 import {
   CATEGORIAS,
@@ -95,7 +95,7 @@ export function InventoryView({
   const zoneName = new Map(zonas.map((zona) => [zona.slug, zona.nombre_corto]));
   const alertCount = productos.filter((p) => estadoStock(p) !== "ok").length;
 
-  const visible = productos.filter((p) => {
+  const filtrados = productos.filter((p) => {
     const status = estadoStock(p);
     if (zoneFilter === ALMACEN && p.zona_slug !== null) return false;
     if (zoneFilter && zoneFilter !== ALMACEN && p.zona_slug !== zoneFilter) return false;
@@ -104,6 +104,10 @@ export function InventoryView({
     if (statusFilter === "alertas") return status !== "ok";
     return statusFilter === "todos" || status === statusFilter;
   });
+  const [visible, paginacion] = usePaginacion(
+    filtrados,
+    `${zoneFilter}|${categoryFilter}|${statusFilter}|${busqueda}`,
+  );
 
   const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
@@ -338,11 +342,8 @@ export function InventoryView({
           </table>
         </div>
         <TableFooter
-          summary={
-            visible.length > 0
-              ? `Mostrando 1–${visible.length} de ${productos.length} productos`
-              : `Mostrando 0 de ${productos.length} productos`
-          }
+          summary={resumenPagina(paginacion, ["producto", "productos"], productos.length)}
+          paginacion={paginacion}
         />
       </div>
 

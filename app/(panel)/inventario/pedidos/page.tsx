@@ -5,8 +5,9 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { TableFooterEnlaces } from "@/components/ui/table-footer-enlaces";
 import { requerirSesion } from "@/lib/auth";
-import { listarVales, type EstadoVale } from "@/lib/vales";
+import { paginaDeVales, type EstadoVale } from "@/lib/vales";
 import { ESTADO_VALE, formatoFecha, formatoHora } from "@/lib/vales-formato";
 
 export const metadata: Metadata = { title: "Pedidos a Dirección" };
@@ -14,7 +15,9 @@ export const metadata: Metadata = { title: "Pedidos a Dirección" };
 const CARD =
   "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 
-type Props = { searchParams: Promise<{ estado?: string }> };
+type Props = { searchParams: Promise<{ estado?: string; pagina?: string }> };
+
+const POR_PAGINA = 25;
 
 const FILTROS: { estado?: EstadoVale; label: string }[] = [
   { label: "Todos" },
@@ -48,12 +51,13 @@ export default function ValesPage({ searchParams }: Props) {
 
 async function ListaVales({ searchParams }: Props) {
   const sesion = await requerirSesion();
-  const { estado: filtro } = await searchParams;
+  const { estado: filtro, pagina: paginaTexto } = await searchParams;
   const estado = FILTROS.find((f) => f.estado && f.estado === filtro)?.estado;
+  const pagina = Math.max(1, Math.floor(Number(paginaTexto)) || 1);
 
-  let vales;
+  let vales, total;
   try {
-    vales = await listarVales({ estado });
+    ({ vales, total } = await paginaDeVales({ estado, pagina, porPagina: POR_PAGINA }));
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
@@ -84,7 +88,7 @@ async function ListaVales({ searchParams }: Props) {
         })}
       </nav>
 
-      {vales.length === 0 ? (
+      {total === 0 ? (
         <div className={`${CARD} flex flex-col items-center gap-2 p-10 text-center`}>
           <Icon name="receipt_long" className="text-[32px] text-outline" />
           <p className="text-body-md text-on-surface-variant">
@@ -162,6 +166,22 @@ async function ListaVales({ searchParams }: Props) {
               </tbody>
             </table>
           </div>
+          <TableFooterEnlaces
+            summary={
+              vales.length
+                ? `Mostrando ${(pagina - 1) * POR_PAGINA + 1}–${(pagina - 1) * POR_PAGINA + vales.length} de ${total} pedidos`
+                : `Esta página ya no tiene pedidos (hay ${total})`
+            }
+            pagina={pagina}
+            totalPaginas={Math.max(1, Math.ceil(total / POR_PAGINA))}
+            href={(n) => {
+              const params = new URLSearchParams();
+              if (estado) params.set("estado", estado);
+              if (n > 1) params.set("pagina", String(n));
+              const query = params.toString();
+              return query ? `/inventario/pedidos?${query}` : "/inventario/pedidos";
+            }}
+          />
         </div>
       )}
     </section>

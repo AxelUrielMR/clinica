@@ -71,6 +71,32 @@ export async function listarVales({
   return data;
 }
 
+/** Una página de vales (desde 1) y cuántos hay en total con ese filtro. */
+export async function paginaDeVales({
+  estado,
+  pagina,
+  porPagina,
+}: {
+  estado?: EstadoVale;
+  pagina: number;
+  porPagina: number;
+}) {
+  const supabase = await crearClienteSupabase();
+  const desde = (pagina - 1) * porPagina;
+  let consulta = supabase
+    .from("vales")
+    .select(COLUMNAS_RESUMEN, { count: "exact" })
+    .order("creado_en", { ascending: false })
+    .range(desde, desde + porPagina - 1);
+  if (estado) consulta = consulta.eq("estado", estado);
+
+  const { data, error, count } = await consulta.overrideTypes<ValeResumen[], { merge: false }>();
+  // PGRST103: la página pedida ya no existe (p. ej. tras borrar)
+  if (error?.code === "PGRST103") return { vales: [], total: count ?? 0 };
+  if (error) throw new Error(mensajeError(error));
+  return { vales: data, total: count ?? data.length };
+}
+
 /** El vale con sus insumos, o null si no existe o la cuenta no puede verlo. */
 export async function leerVale(id: number) {
   const supabase = await crearClienteSupabase();

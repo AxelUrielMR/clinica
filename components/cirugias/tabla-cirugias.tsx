@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CARD } from "@/components/ui/estilos";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { TableFooter } from "@/components/ui/table-footer";
+import { TableFooter, resumenPagina, usePaginacion } from "@/components/ui/table-footer";
 import {
   ESTADO_CIRUGIA,
   formatoDuracion,
@@ -33,7 +33,8 @@ function textoBuscable(c: Cirugia) {
 /** Tabla de cirugías, filtrada por lo que se escribe en el buscador (?q=). */
 export function TablaCirugias({ cirugias, ahora }: { cirugias: Cirugia[]; ahora: number }) {
   const busqueda = useSearchParams().get("q") ?? "";
-  const visibles = cirugias.filter((c) => coincide(textoBuscable(c), busqueda));
+  const filtradas = cirugias.filter((c) => coincide(textoBuscable(c), busqueda));
+  const [visibles, paginacion] = usePaginacion(filtradas, busqueda);
 
   return (
     <div className={`${CARD} overflow-hidden`}>
@@ -100,11 +101,8 @@ export function TablaCirugias({ cirugias, ahora }: { cirugias: Cirugia[]; ahora:
         </table>
       </div>
       <TableFooter
-        summary={
-          visibles.length === cirugias.length
-            ? `Mostrando ${cirugias.length} ${cirugias.length === 1 ? "cirugía" : "cirugías"}`
-            : `Mostrando ${visibles.length} de ${cirugias.length} cirugías`
-        }
+        summary={resumenPagina(paginacion, ["cirugía", "cirugías"], cirugias.length)}
+        paginacion={paginacion}
       />
     </div>
   );

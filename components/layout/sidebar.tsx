@@ -2,13 +2,14 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import logo from "@/media/logo.jpeg";
-import { zones } from "@/lib/dashboard-data";
 import { productosBajoMinimo } from "@/lib/inventario";
 import { cerrarSesion } from "@/app/login/actions";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { ActiveNavList, NavList } from "./nav-links";
 import { zonaVisible } from "@/lib/vista";
+import { listarZonas } from "@/lib/zonas";
+import { iconoDeZona } from "@/lib/zonas-formato";
 
 /** Contenido del sidebar; lo comparten la columna fija y el menú móvil. */
 export function SidebarContent() {
@@ -39,9 +40,7 @@ export function SidebarContent() {
         <Suspense
           fallback={<NavList items={NAV_ITEMS.filter((item) => item.href === "/")} pathname={null} />}
         >
-          <NavConAlertas
-            zones={zones.map(({ slug, name, icon }) => ({ slug, name, icon }))}
-          />
+          <NavConAlertas />
         </Suspense>
       </div>
 
@@ -69,16 +68,14 @@ export function Sidebar() {
 }
 
 /** El menú con el número de productos por debajo del mínimo. */
-async function NavConAlertas({
-  zones,
-}: {
-  zones: { slug: string; name: string; icon: IconName }[];
-}) {
+async function NavConAlertas() {
   // Sin sesión o sin migraciones, el menú se muestra sin contador
-  const [alertas, zonaMenu] = await Promise.all([
+  const [alertas, zonaMenu, zonas] = await Promise.all([
     productosBajoMinimo().catch(() => []),
     zonaVisible(),
+    listarZonas().catch(() => []),
   ]);
+  const zones = zonas.map((z) => ({ slug: z.slug, name: z.nombre, icon: iconoDeZona(z.icono) }));
   return (
     <ActiveNavList
       items={NAV_ITEMS}
