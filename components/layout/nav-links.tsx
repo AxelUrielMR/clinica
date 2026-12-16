@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { modulosDeZona } from "@/lib/acceso";
 import type { NavItem } from "@/lib/navigation";
 
 type Props = {
@@ -15,9 +16,6 @@ function isActive(pathname: string | null, href: string) {
   if (pathname === null) return false;
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
-
-/** Módulos que una zona ve, limitados a sus propios datos. */
-const ZONE_MODULES = ["/inventario", "/pacientes"];
 
 /** Lista sin ruta activa: sirve de fallback mientras se resuelve la URL. */
 export function NavList({
@@ -80,11 +78,7 @@ export function ActiveNavList({
     ? [
         ...items.filter((item) => item.href === "/"),
         { href: `/zonas/${zone.slug}`, label: zone.name, icon: zone.icon },
-        ...items.filter(
-          (item) =>
-            ZONE_MODULES.includes(item.href) ||
-            (item.href === "/cirugias" && zone.slug === "quirofano"),
-        ),
+        ...items.filter((item) => modulosDeZona(zone.slug).includes(item.href)),
       ]
     : items;
   return <NavList {...props} items={visible} pathname={pathname} />;

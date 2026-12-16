@@ -34,9 +34,10 @@ export function SidebarContent() {
           </span>
         </Link>
 
-        {/* usePathname puede suspender en rutas con params dinámicos */}
+        {/* usePathname puede suspender en rutas con params dinámicos. Mientras
+            carga solo se ve Inicio: la cuenta de zona no ve módulos ajenos. */}
         <Suspense
-          fallback={<NavList items={NAV_ITEMS} pathname={null} />}
+          fallback={<NavList items={NAV_ITEMS.filter((item) => item.href === "/")} pathname={null} />}
         >
           <NavConAlertas
             zones={zones.map(({ slug, name, icon }) => ({ slug, name, icon }))}
