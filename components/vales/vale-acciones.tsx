@@ -22,6 +22,8 @@ export function ResolverVale({ id }: { id: number }) {
   return (
     <form action={accion} className="flex flex-col gap-3">
       <input type="hidden" name="id" value={id} />
+      {/* En un campo oculto: el name/value del botón no siempre llega al servidor */}
+      <input type="hidden" name="decision" value={rechazando ? "rechazado" : "autorizado"} />
       {rechazando ? (
         <>
           <label className="flex flex-col gap-1.5 text-label-md text-on-surface">
@@ -34,8 +36,6 @@ export function ResolverVale({ id }: { id: number }) {
             </Button>
             <Button
               type="submit"
-              name="decision"
-              value="rechazado"
               icon="cancel"
               disabled={enviando}
               className="bg-error! hover:opacity-90 disabled:opacity-60"
@@ -56,8 +56,6 @@ export function ResolverVale({ id }: { id: number }) {
           </Button>
           <Button
             type="submit"
-            name="decision"
-            value="autorizado"
             icon="check_circle"
             disabled={enviando}
             className="disabled:opacity-60"
