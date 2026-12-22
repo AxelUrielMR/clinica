@@ -86,11 +86,13 @@ export async function cargarTarifa(
   if (tarifa === null) return { error: "Elige el concepto." };
 
   let cantidad: number | null;
+  let lph: number | null = null;
+  let horas: number | null = null;
   let detalle = texto(formData, "detalle");
   const litros = texto(formData, "litros");
   if (litros) {
-    const lph = positivo(litros);
-    const horas = positivo(texto(formData, "horas"));
+    lph = positivo(litros);
+    horas = positivo(texto(formData, "horas"));
     if (lph === null) return { error: "Escribe los litros por hora, p. ej. 3." };
     if (horas === null) return { error: "Escribe las horas, p. ej. 1.5." };
     cantidad = redondear(lph * horas);
@@ -107,6 +109,9 @@ export async function cargarTarifa(
     p_cantidad: cantidad,
     p_detalle: detalle,
     p_cirugia: cirugia,
+    // Los usa el tabulador de oxígeno
+    p_litros: lph,
+    p_horas: horas,
   });
   if (error) return { error: mensajeError(error) };
 

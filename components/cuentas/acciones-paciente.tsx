@@ -13,8 +13,7 @@ import { CAMPO } from "@/components/ui/estilos";
 import { Icon } from "@/components/ui/icon";
 import { Campo, ErrorFormulario, Modal, useAviso } from "@/components/ui/modal";
 import {
-  UNIDAD_TARIFA,
-  dinero,
+  textoPrecio,
   formatoCantidad,
   momentoParaFormulario,
   type Tarifa,
@@ -290,7 +289,7 @@ export function CargarEquipo({
                     <span>
                       {t.nombre}
                       <span className="block text-body-sm text-on-surface-variant">
-                        {dinero.format(t.precio)} {UNIDAD_TARIFA.get(t.unidad)?.suffix}
+                        {textoPrecio(t)}
                         {yaCargadas.includes(t.id) ? " · ya tiene un cargo en esta cirugía" : ""}
                       </span>
                     </span>

@@ -25,3 +25,41 @@ values
   ('pediatria', 'Uso de oxígeno', 'litro-hora', 45, 2),
   ('pediatria', 'Uso de cuna térmica', 'hora', 250, 3)
 on conflict (zona_slug, nombre) do nothing;
+
+-- Tabuladores (los mismos de la migración 20261222000000).
+insert into public.tarifas (zona_slug, nombre, unidad, precio, orden, usa_tabulador)
+select v.zona, v.nombre, v.unidad, 0, v.orden, true
+from (
+  values
+    ('hospitalizacion', 'Uso de habitación (estancia hospitalaria)', 'hora', 1),
+    ('hospitalizacion', 'Uso de oxígeno', 'litro-hora', 2),
+    ('quirofano', 'Uso de oxígeno', 'litro-hora', 3)
+) as v (zona, nombre, unidad, orden)
+join public.zonas z on z.slug = v.zona
+on conflict (zona_slug, nombre) do update set unidad = excluded.unidad, usa_tabulador = true;
+
+-- Medicamentos controlados por ml: faltan los precios, los captura Dirección
+insert into public.tarifas (zona_slug, nombre, unidad, precio, orden, usa_tabulador)
+select z.slug, m.nombre, 'ml', 0, m.orden, true
+from public.zonas z
+cross join (
+  values
+    ('Bicarbonato', 20), ('Lidocaína', 21), ('Sevorane', 22), ('Propofol', 23),
+    ('Bupivacaína con epinefrina', 24), ('Bupivacaína simple', 25)
+) as m (nombre, orden)
+where z.slug in ('quirofano', 'hospitalizacion', 'sala-de-curaciones')
+on conflict (zona_slug, nombre) do nothing;
+
+insert into public.tabulador_filas (tarifa_id, cantidad, precio)
+select t.id, f.cantidad, f.precio
+from public.tarifas t
+join (
+  values
+    ('hora', 1, 100), ('hora', 2, 200), ('hora', 3, 300), ('hora', 4, 400), ('hora', 5, 500),
+    ('hora', 6, 600), ('hora', 7, 700), ('hora', 8, 800), ('hora', 24, 1500),
+    ('litro-hora', 1, 20), ('litro-hora', 2, 45), ('litro-hora', 3, 50), ('litro-hora', 4, 70),
+    ('litro-hora', 5, 80), ('litro-hora', 6, 90), ('litro-hora', 7, 100), ('litro-hora', 8, 120),
+    ('litro-hora', 9, 140), ('litro-hora', 10, 160)
+) as f (unidad, cantidad, precio) on f.unidad = t.unidad
+where t.usa_tabulador
+on conflict do nothing;

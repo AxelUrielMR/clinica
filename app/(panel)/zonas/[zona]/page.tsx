@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { CARD } from "@/components/ui/estilos";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Tabuladores } from "@/components/zonas/tabuladores";
 import { ZoneCosts } from "@/components/zonas/zone-costs";
 import { puedeVerZona, requerirSesion } from "@/lib/auth";
 import {
@@ -206,6 +207,7 @@ async function DetalleZona({ slug, nombre }: { slug: string; nombre: string }) {
                     <p className="text-body-md font-medium text-on-surface">{c.concepto}</p>
                     <p className="text-body-sm text-on-surface-variant">
                       {formatoSoloHora(c.momento)} hrs · {c.categoria}
+                      {c.detalle ? ` · ${c.detalle}` : ""}
                     </p>
                   </div>
                   <span className="shrink-0 text-label-lg text-on-surface tabular-nums">
@@ -274,6 +276,10 @@ async function DetalleZona({ slug, nombre }: { slug: string; nombre: string }) {
         zonaSlug={slug}
         zoneName={nombre}
         tarifas={tarifas}
+        editable={sesion.direccion}
+      />
+      <Tabuladores
+        tarifas={tarifas.filter((t) => t.usa_tabulador)}
         editable={sesion.direccion}
       />
     </>

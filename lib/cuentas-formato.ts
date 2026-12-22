@@ -15,11 +15,15 @@ export const UNIDADES_TARIFA = [
   { value: "litro-hora", label: "Por litro por hora", suffix: "/ L por hora", corta: "L·h" },
   { value: "servicio", label: "Por servicio", suffix: "/ servicio", corta: "serv." },
   { value: "pieza", label: "Por pieza", suffix: "/ pieza", corta: "pzas" },
+  { value: "ml", label: "Por ml (medicamento controlado)", suffix: "/ ml", corta: "ml" },
 ] as const;
 
 export type UnidadTarifa = (typeof UNIDADES_TARIFA)[number]["value"];
 
 export const UNIDAD_TARIFA = new Map(UNIDADES_TARIFA.map((u) => [u.value, u]));
+
+/** Renglón de un tabulador: litros por hora, horas o ml → precio. */
+export type FilaTabulador = { cantidad: number; precio: number };
 
 export type Tarifa = {
   id: number;
@@ -32,6 +36,10 @@ export type Tarifa = {
   /** Lo que le cuesta a la clínica; null = sin capturar */
   costo: number | null;
   lleva_iva: boolean;
+  /** El precio sale de `tabulador`; `precio` no se usa */
+  usa_tabulador: boolean;
+  /** Renglones de menor a mayor; vacío = Dirección no los ha capturado */
+  tabulador: FilaTabulador[];
 };
 
 export type Estancia = {
@@ -123,6 +131,34 @@ export type Cirugia = {
 
 export function redondear(monto: number) {
   return Math.round(monto * 100) / 100;
+}
+
+/**
+ * Precio de una cantidad según el tabulador; null si no hay. Es la misma
+ * regla que `precio_tabulador` en la base, que es la que cobra: sube al
+ * renglón siguiente y, pasado el último, cobra bloques completos más el resto.
+ */
+export function precioTabulador(filas: FilaTabulador[], cantidad: number) {
+  const tope = filas.at(-1);
+  if (!tope || !(cantidad > 0)) return null;
+  const bloques = Math.floor(redondear(cantidad) / tope.cantidad);
+  const resto = redondear(cantidad - bloques * tope.cantidad);
+  const extra = resto > 0 ? filas.find((f) => f.cantidad >= resto)!.precio : 0;
+  return redondear(bloques * tope.precio + extra);
+}
+
+/** Precio por hora de un flujo de oxígeno; null si no está en el tabulador. */
+export function precioFlujo(filas: FilaTabulador[], litros: number) {
+  if (!(litros > 0)) return null;
+  return filas.find((f) => f.cantidad >= litros)?.precio ?? null;
+}
+
+/** "$45.00 / hora", o "según tabulador". */
+export function textoPrecio(tarifa: Tarifa) {
+  if (tarifa.usa_tabulador) {
+    return tarifa.tabulador.length > 0 ? "según tabulador" : "sin precios todavía";
+  }
+  return `${dinero.format(tarifa.precio)} ${UNIDAD_TARIFA.get(tarifa.unidad)?.suffix ?? ""}`;
 }
 
 export type Totales = {

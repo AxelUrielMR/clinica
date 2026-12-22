@@ -8,19 +8,22 @@ import { CAMPO } from "@/components/ui/estilos";
 import { Campo, ErrorFormulario, Modal, useAviso } from "@/components/ui/modal";
 import {
   TASA_IVA,
-  UNIDAD_TARIFA,
   dinero,
   formatoCantidad,
+  precioFlujo,
+  precioTabulador,
   redondear,
+  textoPrecio,
   type InsumoCargo,
   type Tarifa,
 } from "@/lib/cuentas-formato";
 
-type Tipo = "insumo" | "tarifa";
+type Tipo = "insumo" | "tarifa" | "ml";
 
 /**
  * Botón "Registrar cargo" con su diálogo: un producto del inventario
- * (descuenta existencia) o una tarifa de zona (horas, oxígeno, dietas…).
+ * (descuenta existencia), una tarifa de zona (horas, oxígeno, dietas…) o un
+ * medicamento controlado por ml (con tabulador; no descuenta existencia).
  */
 export function RegistrarCargo({
   pacienteId,
@@ -45,6 +48,13 @@ export function RegistrarCargo({
   const [abierto, setAbierto] = useState(false);
   const [tipo, setTipo] = useState<Tipo>("insumo");
   const [aviso, setAviso] = useAviso();
+  const porMl = tarifas.filter((t) => t.unidad === "ml");
+  const deUso = tarifas.filter((t) => t.unidad !== "ml");
+  const tipos: [Tipo, string][] = [
+    ["insumo", "Medicamento o material"],
+    ["tarifa", "Uso de zona o equipo"],
+  ];
+  if (porMl.length > 0) tipos.push(["ml", "Controlado por ml"]);
 
   return (
     <>
@@ -58,13 +68,8 @@ export function RegistrarCargo({
           ancho="max-w-2xl"
           onClose={() => setAbierto(false)}
         >
-          <div role="tablist" aria-label="Tipo de cargo" className="flex gap-2">
-            {(
-              [
-                ["insumo", "Medicamento o material"],
-                ["tarifa", "Uso de zona o equipo"],
-              ] as const
-            ).map(([valor, texto]) => (
+          <div role="tablist" aria-label="Tipo de cargo" className="flex flex-wrap gap-2">
+            {tipos.map(([valor, texto]) => (
               <button
                 key={valor}
                 type="button"
@@ -94,9 +99,10 @@ export function RegistrarCargo({
             />
           ) : (
             <FormTarifa
+              key={tipo}
               pacienteId={pacienteId}
               cirugiaId={cirugiaId}
-              tarifas={tarifas}
+              tarifas={tipo === "ml" ? porMl : deUso}
               nombresZona={nombresZona}
               horasSugeridas={horasSugeridas}
               onDone={(m) => {
@@ -284,7 +290,9 @@ function FormTarifa({
   const [tarifaId, setTarifaId] = useState(tarifas[0]?.id ?? 0);
   const tarifa = tarifas.find((t) => t.id === tarifaId);
   const horas = tarifa ? horasSugeridas[tarifa.zona_slug] : undefined;
-  const [cantidad, setCantidad] = useState(horas ? String(horas) : "1");
+  const [cantidad, setCantidad] = useState(
+    tarifa?.unidad === "hora" && horas ? String(horas) : "1",
+  );
   const [litros, setLitros] = useState("");
   const [horasOxigeno, setHorasOxigeno] = useState(horas ? String(horas) : "1");
   const [error, setError] = useState<string | null>(null);
@@ -300,7 +308,19 @@ function FormTarifa({
 
   const porLitro = tarifa?.unidad === "litro-hora";
   const unidades = porLitro ? Number(litros) * Number(horasOxigeno) : Number(cantidad);
-  const importe = tarifa && unidades > 0 ? redondear(tarifa.precio * unidades) : null;
+  let importe: number | null = null;
+  if (tarifa && unidades > 0) {
+    if (!tarifa.usa_tabulador) {
+      importe = redondear(tarifa.precio * unidades);
+    } else if (porLitro) {
+      const porHora = precioFlujo(tarifa.tabulador, Number(litros));
+      importe = porHora === null ? null : redondear(porHora * Number(horasOxigeno));
+    } else {
+      importe = precioTabulador(tarifa.tabulador, unidades);
+    }
+  }
+  const sinPrecios = tarifa?.usa_tabulador === true && tarifa.tabulador.length === 0;
+  const flujoMaximo = tarifa?.usa_tabulador ? tarifa.tabulador.at(-1)?.cantidad : undefined;
 
   const cambiarTarifa = (id: number) => {
     setTarifaId(id);
@@ -342,7 +362,7 @@ function FormTarifa({
                 .filter((t) => t.zona_slug === zona)
                 .map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.nombre} — {dinero.format(t.precio)} {UNIDAD_TARIFA.get(t.unidad)?.suffix}
+                    {t.nombre} — {textoPrecio(t)}
                   </option>
                 ))}
             </optgroup>
@@ -358,6 +378,7 @@ function FormTarifa({
               type="number"
               required
               min={0.01}
+              max={flujoMaximo}
               step="0.01"
               value={litros}
               onChange={(e) => setLitros(e.target.value)}
@@ -385,7 +406,9 @@ function FormTarifa({
               ? "Horas"
               : tarifa?.unidad === "servicio"
                 ? "Servicios"
-                : "Piezas"
+                : tarifa?.unidad === "ml"
+                  ? "Mililitros"
+                  : "Piezas"
           }
           ayuda={
             tarifa?.unidad === "hora" && horas
@@ -398,7 +421,7 @@ function FormTarifa({
             type="number"
             required
             min={0.01}
-            step={tarifa?.unidad === "hora" ? "0.25" : "1"}
+            step={tarifa?.unidad === "ml" ? "0.01" : tarifa?.unidad === "hora" ? "0.25" : "1"}
             value={cantidad}
             onChange={(e) => setCantidad(e.target.value)}
             className={`${CAMPO} tabular-nums`}
@@ -406,15 +429,39 @@ function FormTarifa({
         </Campo>
       )}
 
-      <Campo etiqueta="Detalle" opcional>
-        <input name="detalle" autoComplete="off" placeholder="Ej. Turno nocturno" className={CAMPO} />
+      <Campo
+        etiqueta="Detalle"
+        opcional
+        ayuda={
+          tarifa?.unidad === "ml"
+            ? "Medicamento controlado: anota lote, receta y quién lo administró."
+            : undefined
+        }
+      >
+        <input
+          name="detalle"
+          autoComplete="off"
+          placeholder={tarifa?.unidad === "ml" ? undefined : "Ej. Turno nocturno"}
+          className={CAMPO}
+        />
       </Campo>
+
+      {sinPrecios ? (
+        <p className="text-body-sm text-on-surface-variant">
+          Este concepto todavía no tiene precios. Dirección los captura en la página de la zona.
+        </p>
+      ) : null}
 
       <Resumen importe={importe} llevaIva={tarifa?.lleva_iva ?? false} />
       <ErrorFormulario>{error}</ErrorFormulario>
 
       <div className="flex justify-end">
-        <Button type="submit" icon="save" disabled={enviando} className="disabled:opacity-60">
+        <Button
+          type="submit"
+          icon="save"
+          disabled={enviando || sinPrecios}
+          className="disabled:opacity-60"
+        >
           {enviando ? "Guardando…" : "Cargar a la cuenta"}
         </Button>
       </div>

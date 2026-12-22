@@ -10,7 +10,7 @@ import type { EstadoPaciente } from "./pacientes-formato";
 import { crearClienteSupabase } from "./supabase/server";
 import { mensajeError } from "./vales";
 
-const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva";
+const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva, usa_tabulador, tabulador:tabulador_filas(cantidad, precio)";
 const COLUMNAS_ESTANCIA = "id, paciente_id, zona_slug, entrada, salida";
 const COLUMNAS_CARGO =
   "id, paciente_id, estancia_id, zona_slug, cirugia_id, producto_id, tarifa_id, categoria, concepto, detalle, cantidad, unidad, precio_unitario, lleva_iva, importe, notas, momento";
@@ -29,7 +29,10 @@ export async function listarTarifas(zona?: string) {
   if (zona) consulta = consulta.eq("zona_slug", zona);
   const { data, error } = await consulta.overrideTypes<Tarifa[], { merge: false }>();
   if (error) throw new Error(mensajeError(error));
-  return data;
+  return data.map((tarifa) => ({
+    ...tarifa,
+    tabulador: [...tarifa.tabulador].sort((a, b) => a.cantidad - b.cantidad),
+  }));
 }
 
 /** Estancias y cargos de un paciente, en orden. */

@@ -103,10 +103,16 @@ export function ZoneCosts({
                       {tarifa.costo === null ? "—" : dinero.format(tarifa.costo)}
                     </td>
                     <td className={`${CELL} text-right text-body-md text-on-surface tabular-nums`}>
-                      {dinero.format(tarifa.precio)}{" "}
-                      <span className="text-body-sm text-on-surface-variant">
-                        {UNIDAD_TARIFA.get(tarifa.unidad)?.suffix}
-                      </span>
+                      {tarifa.usa_tabulador ? (
+                        <span className="text-on-surface-variant">Según tabulador</span>
+                      ) : (
+                        <>
+                          {dinero.format(tarifa.precio)}{" "}
+                          <span className="text-body-sm text-on-surface-variant">
+                            {UNIDAD_TARIFA.get(tarifa.unidad)?.suffix}
+                          </span>
+                        </>
+                      )}
                     </td>
                     {editable ? (
                       <td className={`${CELL} text-right`}>
@@ -168,6 +174,7 @@ function TarifaDialog({
   const [error, setError] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, startTransition] = useTransition();
+  const [tabulador, setTabulador] = useState(tarifa?.usa_tabulador ?? false);
 
   const guardar = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -219,18 +226,25 @@ function TarifaDialog({
               ))}
             </select>
           </Campo>
-          <Campo etiqueta="Precio (MXN, sin IVA)">
-            <input
-              name="precio"
-              type="number"
-              required
-              min={0}
-              step="0.01"
-              defaultValue={tarifa?.precio}
-              placeholder="0.00"
-              className={`${CAMPO} tabular-nums`}
-            />
-          </Campo>
+          {tabulador ? (
+            <Campo etiqueta="Precio" ayuda="Se captura en Tabuladores, abajo de los costos.">
+              <input readOnly disabled value="Según tabulador" className={CAMPO} />
+              <input type="hidden" name="precio" value={tarifa?.precio ?? 0} />
+            </Campo>
+          ) : (
+            <Campo etiqueta="Precio (MXN, sin IVA)">
+              <input
+                name="precio"
+                type="number"
+                required
+                min={0}
+                step="0.01"
+                defaultValue={tarifa?.precio}
+                placeholder="0.00"
+                className={`${CAMPO} tabular-nums`}
+              />
+            </Campo>
+          )}
           <Campo etiqueta="Costo interno" opcional ayuda="Lo que le cuesta a la clínica.">
             <input
               name="costo"
@@ -250,6 +264,16 @@ function TarifaDialog({
               className="h-4 w-4 accent-primary"
             />
             Lleva IVA (16 %)
+          </label>
+          <label className="col-span-2 flex items-center gap-2 text-label-md text-on-surface">
+            <input
+              type="checkbox"
+              name="usa_tabulador"
+              checked={tabulador}
+              onChange={(e) => setTabulador(e.target.checked)}
+              className="h-4 w-4 accent-primary"
+            />
+            Se cobra con tabulador (un precio por cada cantidad)
           </label>
         </div>
 

@@ -55,7 +55,9 @@ export async function guardarTarifa(
     unidad,
     precio,
     costo,
-    lleva_iva: formData.get("lleva_iva") === "on",
+    // Lo que se cobra por ml es medicamento: por ley, sin IVA
+    lleva_iva: unidad !== "ml" && formData.get("lleva_iva") === "on",
+    usa_tabulador: formData.get("usa_tabulador") === "on",
   };
 
   const supabase = await crearClienteSupabase();
@@ -77,6 +79,54 @@ export async function guardarTarifa(
   return {
     error: null,
     mensaje: id === null ? `Costo agregado: ${nombre}` : `Costo actualizado: ${nombre}`,
+  };
+}
+
+/**
+ * Reemplaza los precios de un tabulador; con `todas`, también los del mismo
+ * concepto en las demás zonas. Solo Dirección.
+ */
+export async function guardarTabulador(
+  _prev: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const sesion = await requerirSesion();
+  if (!sesion.direccion) return { error: "Solo Dirección puede cambiar las tarifas." };
+
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return { error: "Solicitud no válida." };
+
+  const cantidades = formData.getAll("cantidad").map((v) => String(v).trim());
+  const precios = formData.getAll("precio").map((v) => String(v).trim());
+  const filas: { cantidad: number; precio: number }[] = [];
+  for (const [i, textoCantidad] of cantidades.entries()) {
+    const textoPrecio = precios[i] ?? "";
+    // Un renglón sin precio todavía no se guarda
+    if (textoPrecio === "") continue;
+    const cantidad = monto(textoCantidad);
+    const precio = monto(textoPrecio);
+    if (!cantidad) return { error: `Renglón ${i + 1}: la cantidad debe ser mayor que cero.` };
+    if (precio === null || precio === undefined) {
+      return { error: `Renglón ${i + 1}: el precio debe ser un monto, p. ej. 45.` };
+    }
+    if (filas.some((f) => f.cantidad === cantidad)) {
+      return { error: `La cantidad ${cantidad} está repetida.` };
+    }
+    filas.push({ cantidad, precio });
+  }
+
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase.rpc("guardar_tabulador", {
+    p_tarifa: id,
+    p_filas: filas,
+    p_en_todas: formData.get("todas") === "on",
+  });
+  if (error) return { error: mensajeEscritura(error) };
+
+  refresh();
+  return {
+    error: null,
+    mensaje: Number(data) > 1 ? `Tabulador guardado en ${data} zonas` : "Tabulador guardado",
   };
 }
 

@@ -221,8 +221,9 @@ export async function zonasParaVale() {
 
 /** Texto para el usuario a partir de un error de Supabase. */
 export function mensajeError(error: { code?: string; message: string }) {
-  // PGRST205 / 42P01: la tabla no existe todavía; PGRST202: la función tampoco
-  if (error.code === "PGRST205" || error.code === "42P01" || error.code === "PGRST202") {
+  // PGRST205 / 42P01: la tabla no existe todavía; PGRST202: la función
+  // tampoco; 42703 / PGRST200: falta una columna o relación
+  if (["PGRST205", "42P01", "PGRST202", "42703", "PGRST200"].includes(error.code ?? "")) {
     return "Falta aplicar las migraciones de la base de datos (supabase/migrations).";
   }
   return error.message;
