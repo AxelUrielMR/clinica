@@ -313,8 +313,7 @@ function FormTarifa({
     if (!tarifa.usa_tabulador) {
       importe = redondear(tarifa.precio * unidades);
     } else if (porLitro) {
-      const porHora = precioFlujo(tarifa.tabulador, Number(litros));
-      importe = porHora === null ? null : redondear(porHora * Number(horasOxigeno));
+      importe = precioFlujo(tarifa.tabulador, Number(litros), Number(horasOxigeno));
     } else {
       importe = precioTabulador(tarifa.tabulador, unidades);
     }

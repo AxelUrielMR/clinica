@@ -38,6 +38,7 @@ export function Tabuladores({ tarifas, editable }: { tarifas: Tarifa[]; editable
       <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {tarifas.map((tarifa) => {
           const textos = TEXTOS[tarifa.unidad];
+          const conDia = tarifa.unidad === "litro-hora";
           return (
             <div key={tarifa.id} className={`${CARD} overflow-hidden`}>
               <div className="flex items-center justify-between gap-3 border-b border-outline-variant/60 px-5 py-3.5">
@@ -66,6 +67,14 @@ export function Tabuladores({ tarifas, editable }: { tarifas: Tarifa[]; editable
                       >
                         {textos.precio}
                       </th>
+                      {conDia ? (
+                        <th
+                          scope="col"
+                          className="px-5 py-2 text-right text-label-md text-on-surface-variant"
+                        >
+                          24 horas
+                        </th>
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/40">
@@ -77,6 +86,11 @@ export function Tabuladores({ tarifas, editable }: { tarifas: Tarifa[]; editable
                         <td className="px-5 py-2 text-right text-body-md text-on-surface tabular-nums">
                           {dinero.format(fila.precio)}
                         </td>
+                        {conDia ? (
+                          <td className="px-5 py-2 text-right text-body-md text-on-surface tabular-nums">
+                            {dinero.format(fila.precio_24h ?? 24 * fila.precio)}
+                          </td>
+                        ) : null}
                       </tr>
                     ))}
                   </tbody>
@@ -107,7 +121,7 @@ export function Tabuladores({ tarifas, editable }: { tarifas: Tarifa[]; editable
   );
 }
 
-type FilaEditada = { clave: number; cantidad: string; precio: string };
+type FilaEditada = { clave: number; cantidad: string; precio: string; precio24h: string };
 
 function TabuladorDialog({
   tarifa,
@@ -119,15 +133,17 @@ function TabuladorDialog({
   onDone: (mensaje: string) => void;
 }) {
   const textos = TEXTOS[tarifa.unidad];
+  const conDia = tarifa.unidad === "litro-hora";
   const [filas, setFilas] = useState<FilaEditada[]>(() =>
     tarifa.tabulador.length > 0
       ? tarifa.tabulador.map((f, i) => ({
           clave: i,
           cantidad: String(f.cantidad),
           precio: String(f.precio),
+          precio24h: String(f.precio_24h ?? ""),
         }))
       : // Vacío: propone 1 a 5, como la hoja de precios
-        [1, 2, 3, 4, 5].map((n, i) => ({ clave: i, cantidad: String(n), precio: "" })),
+        [1, 2, 3, 4, 5].map((n, i) => ({ clave: i, cantidad: String(n), precio: "", precio24h: "" })),
   );
   const [error, setError] = useState<string | null>(null);
   const [enviando, startTransition] = useTransition();
@@ -144,6 +160,7 @@ function TabuladorDialog({
           clave: Math.max(-1, ...prev.map((f) => f.clave)) + 1,
           cantidad: String(Math.floor(ultima) + 1),
           precio: "",
+          precio24h: "",
         },
       ];
     });
@@ -166,9 +183,14 @@ function TabuladorDialog({
     >
       <form onSubmit={guardar} className="flex flex-col gap-4">
         <input type="hidden" name="id" value={tarifa.id} />
-        <div className="grid grid-cols-[1fr_1fr_auto] items-center gap-x-3 gap-y-2">
+        <div
+          className={`grid items-center gap-x-3 gap-y-2 ${
+            conDia ? "grid-cols-[1fr_1fr_1fr_auto]" : "grid-cols-[1fr_1fr_auto]"
+          }`}
+        >
           <span className="text-label-md text-on-surface-variant">{textos.cantidad}</span>
           <span className="text-label-md text-on-surface-variant">{textos.precio}</span>
+          {conDia ? <span className="text-label-md text-on-surface-variant">24 horas</span> : null}
           <span />
           {filas.map((fila, i) => (
             <div key={fila.clave} className="contents">
@@ -194,6 +216,19 @@ function TabuladorDialog({
                 aria-label={`${textos.precio}, renglón ${i + 1}`}
                 className={`${CAMPO} tabular-nums`}
               />
+              {conDia ? (
+                <input
+                  name="precio_24h"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={fila.precio24h}
+                  onChange={(e) => cambiar(fila.clave, { precio24h: e.target.value })}
+                  placeholder="24 × hora"
+                  aria-label={`24 horas, renglón ${i + 1}`}
+                  className={`${CAMPO} tabular-nums`}
+                />
+              ) : null}
               <button
                 type="button"
                 onClick={() => setFilas((prev) => prev.filter((f) => f.clave !== fila.clave))}

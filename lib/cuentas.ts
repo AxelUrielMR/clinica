@@ -10,7 +10,7 @@ import type { EstadoPaciente } from "./pacientes-formato";
 import { crearClienteSupabase } from "./supabase/server";
 import { mensajeError } from "./vales";
 
-const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva, usa_tabulador, tabulador:tabulador_filas(cantidad, precio)";
+const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva, usa_tabulador, tabulador:tabulador_filas(cantidad, precio, precio_24h)";
 const COLUMNAS_ESTANCIA = "id, paciente_id, zona_slug, entrada, salida";
 const COLUMNAS_CARGO =
   "id, paciente_id, estancia_id, zona_slug, cirugia_id, producto_id, tarifa_id, categoria, concepto, detalle, cantidad, unidad, precio_unitario, lleva_iva, importe, notas, momento";

@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requerirSesion } from "@/lib/auth";
-import { UNIDAD_TARIFA, type UnidadTarifa } from "@/lib/cuentas-formato";
+import { UNIDAD_TARIFA, type FilaTabulador, type UnidadTarifa } from "@/lib/cuentas-formato";
 import { crearClienteSupabase } from "@/lib/supabase/server";
 import { mensajeError } from "@/lib/vales";
 
@@ -98,11 +98,16 @@ export async function guardarTabulador(
 
   const cantidades = formData.getAll("cantidad").map((v) => String(v).trim());
   const precios = formData.getAll("precio").map((v) => String(v).trim());
-  const filas: { cantidad: number; precio: number }[] = [];
+  // Solo el oxígeno manda precio de 24 horas
+  const precios24h = formData.getAll("precio_24h").map((v) => String(v).trim());
+  const filas: FilaTabulador[] = [];
   for (const [i, textoCantidad] of cantidades.entries()) {
     const textoPrecio = precios[i] ?? "";
     // Un renglón sin precio todavía no se guarda
-    if (textoPrecio === "") continue;
+    if (textoPrecio === "") {
+      if (precios24h[i]) return { error: `Renglón ${i + 1}: falta el precio por hora.` };
+      continue;
+    }
     const cantidad = monto(textoCantidad);
     const precio = monto(textoPrecio);
     if (!cantidad) return { error: `Renglón ${i + 1}: la cantidad debe ser mayor que cero.` };
@@ -112,7 +117,11 @@ export async function guardarTabulador(
     if (filas.some((f) => f.cantidad === cantidad)) {
       return { error: `La cantidad ${cantidad} está repetida.` };
     }
-    filas.push({ cantidad, precio });
+    const precio24h = monto(precios24h[i] ?? "");
+    if (precio24h === undefined) {
+      return { error: `Renglón ${i + 1}: el precio de 24 horas debe ser un monto, p. ej. 480.` };
+    }
+    filas.push({ cantidad, precio, precio_24h: precio24h });
   }
 
   const supabase = await crearClienteSupabase();

@@ -23,7 +23,12 @@ export type UnidadTarifa = (typeof UNIDADES_TARIFA)[number]["value"];
 export const UNIDAD_TARIFA = new Map(UNIDADES_TARIFA.map((u) => [u.value, u]));
 
 /** Renglón de un tabulador: litros por hora, horas o ml → precio. */
-export type FilaTabulador = { cantidad: number; precio: number };
+export type FilaTabulador = {
+  cantidad: number;
+  precio: number;
+  /** Solo oxígeno: precio de 24 horas; null = 24 × precio */
+  precio_24h: number | null;
+};
 
 export type Tarifa = {
   id: number;
@@ -147,10 +152,18 @@ export function precioTabulador(filas: FilaTabulador[], cantidad: number) {
   return redondear(bloques * tope.precio + extra);
 }
 
-/** Precio por hora de un flujo de oxígeno; null si no está en el tabulador. */
-export function precioFlujo(filas: FilaTabulador[], litros: number) {
-  if (!(litros > 0)) return null;
-  return filas.find((f) => f.cantidad >= litros)?.precio ?? null;
+/**
+ * Total de un flujo de oxígeno por esas horas: cada 24 horas completas al
+ * precio del día y el resto por hora. null si el flujo no está en el
+ * tabulador. La misma regla que `cargar_tarifa` en la base.
+ */
+export function precioFlujo(filas: FilaTabulador[], litros: number, horas: number) {
+  if (!(litros > 0) || !(horas > 0)) return null;
+  const fila = filas.find((f) => f.cantidad >= litros);
+  if (!fila) return null;
+  const dias = Math.floor(horas / 24);
+  const resto = redondear(horas - dias * 24);
+  return redondear(dias * (fila.precio_24h ?? 24 * fila.precio) + resto * fila.precio);
 }
 
 /** "$45.00 / hora", o "según tabulador". */

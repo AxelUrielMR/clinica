@@ -33,7 +33,8 @@ from (
   values
     ('hospitalizacion', 'Uso de habitación (estancia hospitalaria)', 'hora', 1),
     ('hospitalizacion', 'Uso de oxígeno', 'litro-hora', 2),
-    ('quirofano', 'Uso de oxígeno', 'litro-hora', 3)
+    ('quirofano', 'Uso de oxígeno', 'litro-hora', 3),
+    ('pediatria', 'Uso de oxígeno', 'litro-hora', 2)
 ) as v (zona, nombre, unidad, orden)
 join public.zonas z on z.slug = v.zona
 on conflict (zona_slug, nombre) do update set unidad = excluded.unidad, usa_tabulador = true;
@@ -63,3 +64,13 @@ join (
 ) as f (unidad, cantidad, precio) on f.unidad = t.unidad
 where t.usa_tabulador
 on conflict do nothing;
+
+update public.tabulador_filas f
+set precio_24h = h.precio_24h
+from (
+  values
+    (1, 20, 480), (2, 45, 1080), (3, 50, 1700), (4, 70, 1680), (5, 80, 1920),
+    (6, 90, 2160), (7, 100, 2400), (8, 120, 2880), (9, 140, 3360), (10, 160, 3840)
+) as h (cantidad, precio, precio_24h), public.tarifas t
+where t.id = f.tarifa_id and t.usa_tabulador and t.unidad = 'litro-hora'
+  and f.cantidad = h.cantidad and f.precio = h.precio and f.precio_24h is null;
