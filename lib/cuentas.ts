@@ -3,14 +3,17 @@ import type {
   Cargo,
   Cirugia,
   Estancia,
+  EstanciaPorCobrar,
   InsumoCargo,
+  InsumoSinCargar,
   Tarifa,
 } from "./cuentas-formato";
 import type { EstadoPaciente } from "./pacientes-formato";
 import { crearClienteSupabase } from "./supabase/server";
+import { normalizar } from "./texto";
 import { mensajeError } from "./vales";
 
-const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva, usa_tabulador, tabulador:tabulador_filas(cantidad, precio, precio_24h)";
+const COLUMNAS_TARIFA = "id, zona_slug, nombre, unidad, precio, costo, lleva_iva, usa_tabulador, es_estancia, tabulador:tabulador_filas(cantidad, precio, precio_24h)";
 const COLUMNAS_ESTANCIA = "id, paciente_id, zona_slug, entrada, salida";
 const COLUMNAS_CARGO =
   "id, paciente_id, estancia_id, zona_slug, cirugia_id, producto_id, tarifa_id, categoria, concepto, detalle, cantidad, unidad, precio_unitario, lleva_iva, importe, notas, momento";
@@ -60,7 +63,55 @@ export async function leerMovimientos(pacienteId: number) {
   return { estancias: estancias.data, cargos: cargos.data };
 }
 
-/** Productos que se pueden cargar: los de la zona y los del almacén general. */
+/**
+ * Lo que cuesta el tiempo del paciente en las zonas que cobran estancia. La
+ * estancia abierta se calcula hasta `momento` (o ahora).
+ */
+export async function estanciasPorCobrar(pacienteId: number, momento?: string) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase.rpc("estancias_por_cobrar", {
+    p_paciente: pacienteId,
+    p_momento: momento ?? null,
+  });
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as unknown as EstanciaPorCobrar[];
+}
+
+/**
+ * Lo que se recibió en pedidos para el paciente y no está en su cuenta (por
+ * nombre y cantidad): un pedido no se cobra solo. Es un aviso, porque pudo
+ * no usarse. Una zona solo ve sus pedidos (RLS); Dirección, todos.
+ */
+export async function insumosSinCargar(pacienteId: number, cargos: Cargo[]) {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase
+    .from("vales")
+    .select("items:vale_items(nombre, surtido)")
+    .eq("paciente_id", pacienteId)
+    .not("recibido_en", "is", null)
+    .overrideTypes<
+      { items: { nombre: string; surtido: number | null }[] }[],
+      { merge: false }
+    >();
+  if (error) throw new Error(mensajeError(error));
+
+  const faltan = new Map<string, InsumoSinCargar>();
+  for (const { nombre, surtido } of data.flatMap((vale) => vale.items)) {
+    const clave = normalizar(nombre.trim());
+    const previo = faltan.get(clave);
+    faltan.set(clave, { nombre, cantidad: (previo?.cantidad ?? 0) + (surtido ?? 0) });
+  }
+  for (const cargo of cargos) {
+    const fila = faltan.get(normalizar(cargo.concepto.trim()));
+    if (fila) fila.cantidad -= Number(cargo.cantidad);
+  }
+  return [...faltan.values()].filter((fila) => fila.cantidad > 0);
+}
+
+/**
+ * Productos que se pueden cargar: del almacén general y, si la cuenta es de
+ * una zona, los suyos. Dirección no descuenta del stock de las zonas.
+ */
 export async function insumosParaCargo() {
   const supabase = await crearClienteSupabase();
   const { data, error } = await supabase.rpc("insumos_para_cargo").range(0, 4999);

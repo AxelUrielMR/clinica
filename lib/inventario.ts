@@ -5,7 +5,7 @@ import { crearClienteSupabase } from "./supabase/server";
 import { mensajeError } from "./vales";
 
 export const COLUMNAS_PRODUCTO =
-  "id, codigo, nombre, categoria, existencia, minimo, unidad, zona_slug, costo, precio";
+  "id, codigo, nombre, categoria, existencia, minimo, maximo, unidad, zona_slug, costo, precio";
 
 /**
  * Productos que la cuenta puede ver (RLS: Dirección todo el inventario,

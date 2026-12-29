@@ -245,10 +245,13 @@ function TabuladorDialog({
             Agregar renglón
           </Button>
         </div>
-        <label className="flex items-center gap-2 text-label-md text-on-surface">
-          <input type="checkbox" name="todas" defaultChecked className="h-4 w-4 accent-primary" />
-          Usar estos precios en todas las zonas que tienen este tabulador
-        </label>
+        {/* Por ml solo hay en Quirófano */}
+        {tarifa.unidad === "ml" ? null : (
+          <label className="flex items-center gap-2 text-label-md text-on-surface">
+            <input type="checkbox" name="todas" defaultChecked className="h-4 w-4 accent-primary" />
+            Usar estos precios en todas las zonas que tienen este tabulador
+          </label>
+        )}
 
         <ErrorFormulario>{error}</ErrorFormulario>
 

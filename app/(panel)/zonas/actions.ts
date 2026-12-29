@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { QUIROFANO } from "@/lib/acceso";
 import { requerirSesion } from "@/lib/auth";
 import { UNIDAD_TARIFA, type FilaTabulador, type UnidadTarifa } from "@/lib/cuentas-formato";
 import { crearClienteSupabase } from "@/lib/supabase/server";
@@ -45,6 +46,9 @@ export async function guardarTarifa(
 
   if (!nombre) return { error: "Escribe el concepto." };
   if (!UNIDAD_TARIFA.has(unidad)) return { error: "Elige cómo se cobra." };
+  if (unidad === "ml" && zona !== QUIROFANO) {
+    return { error: "El medicamento controlado por ml solo se cobra en Quirófano." };
+  }
   if (precio === null || precio === undefined) {
     return { error: "El precio debe ser un monto, p. ej. 1200." };
   }
@@ -58,6 +62,7 @@ export async function guardarTarifa(
     // Lo que se cobra por ml es medicamento: por ley, sin IVA
     lleva_iva: unidad !== "ml" && formData.get("lleva_iva") === "on",
     usa_tabulador: formData.get("usa_tabulador") === "on",
+    es_estancia: unidad === "hora" && formData.get("es_estancia") === "on",
   };
 
   const supabase = await crearClienteSupabase();

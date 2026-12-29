@@ -148,11 +148,14 @@ export function PatientForm({
               defaultValue={paciente?.estado ?? "en-espera"}
               className={CAMPO}
             >
-              {(Object.keys(ESTADO_PACIENTE) as EstadoPaciente[]).map((valor) => (
-                <option key={valor} value={valor}>
-                  {ESTADO_PACIENTE[valor].label}
-                </option>
-              ))}
+              {(Object.keys(ESTADO_PACIENTE) as EstadoPaciente[])
+                // El alta se da desde el expediente, donde se cobra la estancia
+                .filter((valor) => valor !== "alta" || !paciente || paciente.estado === "alta")
+                .map((valor) => (
+                  <option key={valor} value={valor}>
+                    {ESTADO_PACIENTE[valor].label}
+                  </option>
+                ))}
             </select>
           </Campo>
           <Campo etiqueta="Fecha de ingreso">

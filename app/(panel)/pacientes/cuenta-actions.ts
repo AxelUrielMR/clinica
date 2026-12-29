@@ -3,7 +3,15 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requerirSesion } from "@/lib/auth";
-import { momentoDesdeFormulario, redondear } from "@/lib/cuentas-formato";
+import { estanciasPorCobrar, insumosSinCargar, leerMovimientos } from "@/lib/cuentas";
+import {
+  calcularCuenta,
+  momentoDesdeFormulario,
+  redondear,
+  totalesConEstancias,
+  type EstanciaPorCobrar,
+  type InsumoSinCargar,
+} from "@/lib/cuentas-formato";
 import { crearClienteSupabase } from "@/lib/supabase/server";
 import { mensajeError } from "@/lib/vales";
 
@@ -167,7 +175,68 @@ export async function trasladarPaciente(
   return { error: null, mensaje: "Paciente trasladado." };
 }
 
-/** Da de alta al paciente a la hora indicada (cierra su estancia). */
+export type ResumenAlta = {
+  estancias: EstanciaPorCobrar[];
+  sinCargar: InsumoSinCargar[];
+  /** Total con IVA de lo que ya está en la cuenta */
+  registrado: number;
+  /** Total con IVA si se cobran las estancias que faltan */
+  conEstancia: number;
+};
+
+/** Cómo quedaría la cuenta si se da de alta a esa hora. Solo lee. */
+export async function resumenAlta(
+  paciente: number,
+  momentoLocal: string,
+): Promise<{ error: string } | { error: null; resumen: ResumenAlta }> {
+  await requerirSesion();
+
+  const momento = momentoDesdeFormulario(String(momentoLocal));
+  if (!Number.isSafeInteger(paciente)) return { error: "Solicitud no válida." };
+  if (!momento) return { error: "Escribe la fecha y hora del alta." };
+
+  try {
+    const [{ estancias, cargos }, porCobrar] = await Promise.all([
+      leerMovimientos(paciente),
+      estanciasPorCobrar(paciente, momento),
+    ]);
+    return {
+      error: null,
+      resumen: {
+        estancias: porCobrar,
+        sinCargar: await insumosSinCargar(paciente, cargos),
+        registrado: calcularCuenta(estancias, cargos).totales.total,
+        conEstancia: totalesConEstancias(estancias, cargos, porCobrar).total,
+      },
+    };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}
+
+/** Cobra las estancias que faltaron en un alta ya dada. Solo Dirección. */
+export async function cobrarEstancias(
+  _prev: EstadoAccion,
+  formData: FormData,
+): Promise<EstadoAccion> {
+  const sesion = await requerirSesion();
+  if (!sesion.direccion) return { error: "Solo Dirección puede agregar cargos después del alta." };
+
+  const paciente = id(formData, "paciente");
+  if (paciente === null) return { error: "Solicitud no válida." };
+
+  const supabase = await crearClienteSupabase();
+  const { error } = await supabase.rpc("cobrar_estancias", { p_paciente: paciente });
+  if (error) return { error: mensajeError(error) };
+
+  refresh();
+  return { error: null, mensaje: "Estancia cargada a la cuenta." };
+}
+
+/**
+ * Da de alta al paciente a la hora indicada: cierra su estancia y, si se
+ * pide, la cobra en la misma operación.
+ */
 export async function darAlta(
   _prev: EstadoAccion,
   formData: FormData,
@@ -183,6 +252,7 @@ export async function darAlta(
   const { error } = await supabase.rpc("dar_alta_paciente", {
     p_paciente: paciente,
     p_momento: momento,
+    p_cobrar_estancia: formData.get("cobrar_estancia") === "on",
   });
   if (error) return { error: mensajeError(error) };
 

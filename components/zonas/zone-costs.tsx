@@ -5,11 +5,13 @@ import { eliminarTarifa, guardarTarifa } from "@/app/(panel)/zonas/actions";
 import { Button } from "@/components/ui/button";
 import { BOTON_PELIGRO, CAMPO, CARD } from "@/components/ui/estilos";
 import { Campo, ErrorFormulario, Modal, useAviso } from "@/components/ui/modal";
+import { QUIROFANO } from "@/lib/acceso";
 import {
   UNIDADES_TARIFA,
   UNIDAD_TARIFA,
   dinero,
   type Tarifa,
+  type UnidadTarifa,
 } from "@/lib/cuentas-formato";
 
 const CELL = "px-5 py-3.5";
@@ -92,6 +94,11 @@ export function ZoneCosts({
                   <tr key={tarifa.id} className="transition-colors hover:bg-surface-container-low/60">
                     <td className={`${CELL} text-body-md font-medium text-on-surface`}>
                       {tarifa.nombre}
+                      {tarifa.es_estancia ? (
+                        <span className="block text-body-sm font-normal text-on-surface-variant">
+                          Se carga al dar de alta
+                        </span>
+                      ) : null}
                     </td>
                     <td className={`${CELL} text-body-md text-on-surface-variant`}>
                       {UNIDAD_TARIFA.get(tarifa.unidad)?.label}
@@ -174,6 +181,7 @@ function TarifaDialog({
   const [error, setError] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, startTransition] = useTransition();
+  const [unidad, setUnidad] = useState<UnidadTarifa>(tarifa?.unidad ?? "hora");
   const [tabulador, setTabulador] = useState(tarifa?.usa_tabulador ?? false);
 
   const guardar = (event: FormEvent<HTMLFormElement>) => {
@@ -218,8 +226,14 @@ function TarifaDialog({
         </Campo>
         <div className="grid grid-cols-2 gap-4">
           <Campo etiqueta="Se cobra">
-            <select name="unidad" required defaultValue={tarifa?.unidad ?? "hora"} className={CAMPO}>
-              {UNIDADES_TARIFA.map((u) => (
+            <select
+              name="unidad"
+              required
+              value={unidad}
+              onChange={(e) => setUnidad(e.target.value as UnidadTarifa)}
+              className={CAMPO}
+            >
+              {UNIDADES_TARIFA.filter((u) => u.value !== "ml" || zonaSlug === QUIROFANO).map((u) => (
                 <option key={u.value} value={u.value}>
                   {u.label}
                 </option>
@@ -275,6 +289,17 @@ function TarifaDialog({
             />
             Se cobra con tabulador (un precio por cada cantidad)
           </label>
+          {unidad === "hora" ? (
+            <label className="col-span-2 flex items-center gap-2 text-label-md text-on-surface">
+              <input
+                type="checkbox"
+                name="es_estancia"
+                defaultChecked={tarifa?.es_estancia ?? false}
+                className="h-4 w-4 accent-primary"
+              />
+              Es la estancia: se cobra al dar de alta, por el tiempo en la zona
+            </label>
+          ) : null}
         </div>
 
         <ErrorFormulario>{error}</ErrorFormulario>

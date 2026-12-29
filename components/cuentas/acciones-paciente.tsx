@@ -1,21 +1,26 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import {
   cargarTarifa,
+  cobrarEstancias,
   darAlta,
   eliminarCargo,
+  resumenAlta,
   trasladarPaciente,
   type EstadoAccion,
+  type ResumenAlta,
 } from "@/app/(panel)/pacientes/cuenta-actions";
 import { Button } from "@/components/ui/button";
 import { CAMPO } from "@/components/ui/estilos";
 import { Icon } from "@/components/ui/icon";
 import { Campo, ErrorFormulario, Modal, useAviso } from "@/components/ui/modal";
 import {
+  dinero,
   textoPrecio,
   formatoCantidad,
   momentoParaFormulario,
+  type InsumoSinCargar,
   type Tarifa,
 } from "@/lib/cuentas-formato";
 
@@ -73,13 +78,67 @@ export function Trasladar({
   );
 }
 
-/** Botón "Dar de alta" con el diálogo para la hora de salida. */
-export function DarAlta({ pacienteId, nombre }: { pacienteId: number; nombre: string }) {
+/**
+ * Botón "Dar de alta": antes de confirmar muestra cómo queda la cuenta, con
+ * la estancia que falta por cobrar a esa hora de salida.
+ */
+export function DarAlta({
+  pacienteId,
+  nombre,
+  nombresZona,
+}: {
+  pacienteId: number;
+  nombre: string;
+  nombresZona: Record<string, string>;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [aviso, setAviso] = useAviso();
+  const [momento, setMomento] = useState("");
+  const [resumen, setResumen] = useState<ResumenAlta | null>(null);
+  const [cobrar, setCobrar] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, startTransition] = useTransition();
+  // Solo cuenta la respuesta de la última hora elegida
+  const consulta = useRef(0);
+
+  const calcular = async (hora: string) => {
+    const turno = ++consulta.current;
+    setMomento(hora);
+    setResumen(null);
+    setError(null);
+    if (!hora) return;
+    try {
+      const r = await resumenAlta(pacienteId, hora);
+      if (turno !== consulta.current) return;
+      if (r.error === null) setResumen(r.resumen);
+      else setError(r.error);
+    } catch {
+      if (turno === consulta.current) setError("No se pudo calcular la cuenta. Intenta de nuevo.");
+    }
+  };
+
+  const abrir = () => {
+    setCobrar(true);
+    setAbierto(true);
+    void calcular(momentoParaFormulario());
+  };
+
+  const enviar = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const datos = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const r = await darAlta({ error: null }, datos);
+      if (r.error) return setError(r.error);
+      setAbierto(false);
+      setAviso(r.mensaje ?? "Listo");
+    });
+  };
+
+  const porCobrar = resumen?.estancias.some((e) => !e.ya_cargada && e.importe !== null) ?? false;
+
   return (
     <>
-      <Button variant="secondary" icon="logout" onClick={() => setAbierto(true)}>
+      <Button variant="secondary" icon="logout" onClick={abrir}>
         Dar de alta
       </Button>
       {abierto ? (
@@ -88,19 +147,127 @@ export function DarAlta({ pacienteId, nombre }: { pacienteId: number; nombre: st
           descripcion="Se cierra su estancia. Después solo Dirección puede agregarle cargos."
           onClose={() => setAbierto(false)}
         >
-          <FormMovimiento
-            accion={darAlta}
-            pacienteId={pacienteId}
-            boton="Dar de alta"
-            onDone={(m) => {
-              setAbierto(false);
-              setAviso(m);
-            }}
-          />
+          <form onSubmit={enviar} className="flex flex-col gap-4">
+            <input type="hidden" name="paciente" value={pacienteId} />
+            <Campo etiqueta="Fecha y hora">
+              <input
+                name="momento"
+                type="datetime-local"
+                required
+                value={momento}
+                onChange={(e) => void calcular(e.target.value)}
+                className={CAMPO}
+              />
+            </Campo>
+
+            {resumen ? (
+              <>
+                {resumen.estancias.length > 0 ? (
+                  <div className="flex flex-col gap-3 rounded-md bg-surface-container-low p-3.5">
+                    <ul className="flex flex-col gap-2 text-body-sm">
+                      {resumen.estancias.map((e) => (
+                        <li
+                          key={`${e.estancia_id}-${e.tarifa_id}`}
+                          className="flex items-start justify-between gap-3"
+                        >
+                          <span className="text-on-surface">
+                            {e.concepto}
+                            <span className="block text-on-surface-variant">
+                              {nombresZona[e.zona_slug] ?? e.zona_slug} · {formatoCantidad(e.horas)} h
+                              {e.ya_cargada
+                                ? ` · ya hay ${dinero.format(e.cargado)} en la cuenta; si no corresponde a estas horas, quita ese cargo primero`
+                                : ""}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-on-surface tabular-nums">
+                            {e.importe === null ? "Sin precio" : dinero.format(e.importe)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {porCobrar ? (
+                      <label className="flex items-center gap-2 text-label-md text-on-surface">
+                        <input
+                          type="checkbox"
+                          name="cobrar_estancia"
+                          checked={cobrar}
+                          onChange={(e) => setCobrar(e.target.checked)}
+                          className="h-4 w-4 accent-primary"
+                        />
+                        Cargar a la cuenta la estancia que falta
+                      </label>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <AvisoSinCargar insumos={resumen.sinCargar} />
+
+                <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-body-md tabular-nums">
+                  <dt className="text-on-surface-variant">Registrado hasta ahora (con IVA)</dt>
+                  <dd className="text-right text-on-surface">{dinero.format(resumen.registrado)}</dd>
+                  <dt className="text-title-md text-on-surface">Cuenta final</dt>
+                  <dd className="text-right text-title-md text-on-surface">
+                    {dinero.format(cobrar ? resumen.conEstancia : resumen.registrado)}
+                  </dd>
+                </dl>
+              </>
+            ) : error ? null : (
+              <p className="text-body-md text-on-surface-variant">Calculando la cuenta…</p>
+            )}
+
+            <ErrorFormulario>{error}</ErrorFormulario>
+            <div className="flex justify-end">
+              <Button type="submit" disabled={enviando || !resumen} className="disabled:opacity-60">
+                {enviando ? "Guardando…" : "Dar de alta"}
+              </Button>
+            </div>
+          </form>
         </Modal>
       ) : null}
       {aviso}
     </>
+  );
+}
+
+/** Lo recibido en pedidos para el paciente que nadie cargó a su cuenta. */
+export function AvisoSinCargar({ insumos }: { insumos: InsumoSinCargar[] }) {
+  if (insumos.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 rounded-md bg-warning-container p-3.5 text-body-sm text-on-warning-container">
+      <p className="text-label-md">Se pidió para este paciente y no está en su cuenta:</p>
+      <ul className="list-disc pl-5">
+        {insumos.map((i) => (
+          <li key={i.nombre}>
+            {i.nombre} ({formatoCantidad(i.cantidad)})
+          </li>
+        ))}
+      </ul>
+      <p>Si se usó, regístralo con “Registrar cargo”.</p>
+    </div>
+  );
+}
+
+/** Para un alta ya dada sin cobrar la estancia. Solo Dirección. */
+export function CobrarEstancias({ pacienteId }: { pacienteId: number }) {
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, startTransition] = useTransition();
+
+  const cobrar = () => {
+    const datos = new FormData();
+    datos.set("paciente", String(pacienteId));
+    startTransition(async () => {
+      const r = await cobrarEstancias({ error: null }, datos);
+      setError(r.error);
+    });
+  };
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button icon="add" onClick={cobrar} disabled={enviando} className="disabled:opacity-60">
+        {enviando ? "Cargando…" : "Cargar estancia a la cuenta"}
+      </Button>
+      <ErrorFormulario>{error}</ErrorFormulario>
+    </div>
   );
 }
 

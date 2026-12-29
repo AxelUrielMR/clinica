@@ -39,7 +39,8 @@ from (
 join public.zonas z on z.slug = v.zona
 on conflict (zona_slug, nombre) do update set unidad = excluded.unidad, usa_tabulador = true;
 
--- Medicamentos controlados por ml: faltan los precios, los captura Dirección
+-- Medicamentos controlados por ml, solo en Quirófano: faltan los precios, los
+-- captura Dirección
 insert into public.tarifas (zona_slug, nombre, unidad, precio, orden, usa_tabulador)
 select z.slug, m.nombre, 'ml', 0, m.orden, true
 from public.zonas z
@@ -48,7 +49,7 @@ cross join (
     ('Bicarbonato', 20), ('Lidocaína', 21), ('Sevorane', 22), ('Propofol', 23),
     ('Bupivacaína con epinefrina', 24), ('Bupivacaína simple', 25)
 ) as m (nombre, orden)
-where z.slug in ('quirofano', 'hospitalizacion', 'sala-de-curaciones')
+where z.slug = 'quirofano'
 on conflict (zona_slug, nombre) do nothing;
 
 insert into public.tabulador_filas (tarifa_id, cantidad, precio)
@@ -74,3 +75,7 @@ from (
 ) as h (cantidad, precio, precio_24h), public.tarifas t
 where t.id = f.tarifa_id and t.usa_tabulador and t.unidad = 'litro-hora'
   and f.cantidad = h.cantidad and f.precio = h.precio and f.precio_24h is null;
+
+-- La habitación se cobra sola al dar de alta.
+update public.tarifas set es_estancia = true
+where zona_slug = 'hospitalizacion' and nombre = 'Uso de habitación (estancia hospitalaria)';

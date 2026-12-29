@@ -16,6 +16,8 @@ export type Producto = {
   categoria: Categoria;
   existencia: number;
   minimo: number;
+  /** Por encima hay sobre stock; null = sin aviso */
+  maximo: number | null;
   /** Unidad en plural abreviada: cajas, pzas, frascos… */
   unidad: string;
   /** null = almacén general */
@@ -27,15 +29,19 @@ export type Producto = {
 };
 
 /** Un renglón leído de un CSV, antes de guardarse. */
-export type ProductoEntrada = Omit<Producto, "id" | "codigo"> & {
+export type ProductoEntrada = Omit<Producto, "id" | "codigo" | "maximo"> & {
   /** "" = asignar código nuevo (o el del producto con el mismo nombre) */
   codigo: string;
 };
 
-export type EstadoStock = "ok" | "bajo" | "critico";
+export type EstadoStock = "ok" | "bajo" | "critico" | "sobre";
 
-/** Bajo: por debajo del mínimo. Crítico: por debajo de la mitad del mínimo. */
-export function estadoStock(p: Pick<Producto, "existencia" | "minimo">): EstadoStock {
+/**
+ * Bajo: por debajo del mínimo. Crítico: por debajo de la mitad del mínimo.
+ * Sobre stock: por encima del máximo, si tiene.
+ */
+export function estadoStock(p: Pick<Producto, "existencia" | "minimo" | "maximo">): EstadoStock {
+  if (p.maximo !== null && p.existencia > p.maximo) return "sobre";
   if (p.existencia >= p.minimo) return "ok";
   return p.existencia < p.minimo / 2 ? "critico" : "bajo";
 }

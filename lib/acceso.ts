@@ -9,7 +9,8 @@
 /** Módulos que una zona ve, limitados a sus propios datos. */
 export const MODULOS_DE_ZONA = ["/inventario", "/pacientes"];
 
-const QUIROFANO = "quirofano";
+/** Lleva Cirugías y los tabuladores por ml (medicamento controlado). */
+export const QUIROFANO = "quirofano";
 
 function dentroDe(pathname: string, ruta: string) {
   return pathname === ruta || pathname.startsWith(`${ruta}/`);

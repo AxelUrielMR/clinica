@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requerirSesion } from "@/lib/auth";
+import { leerPaciente } from "@/lib/pacientes";
 import { ESTADO_PACIENTE, SEXOS, TIPOS_SANGRE } from "@/lib/pacientes-formato";
 import { crearClienteSupabase } from "@/lib/supabase/server";
 import { mensajeError } from "@/lib/vales";
@@ -47,6 +48,16 @@ export async function guardarPaciente(
   if (!(estado in ESTADO_PACIENTE)) return { error: "Elige el estado." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ingreso)) return { error: "Escribe la fecha de ingreso." };
   if (!/^\d{2}:\d{2}$/.test(horaIngreso)) return { error: "Escribe la hora de ingreso." };
+
+  // El alta se da desde el expediente, donde se revisa la cuenta y se cobra
+  // la estancia; por aquí la cuenta final quedaría incompleta.
+  if (id !== null && estado === "alta") {
+    const actual = await leerPaciente(id).catch(() => null);
+    if (!actual) return { error: "No se encontró el paciente o no es de tu zona." };
+    if (actual.estado !== "alta") {
+      return { error: "Para dar de alta usa el botón “Dar de alta” del expediente." };
+    }
+  }
 
   const datos: Record<string, string | number> = {
     nombre,

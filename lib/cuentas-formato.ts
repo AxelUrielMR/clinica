@@ -43,6 +43,8 @@ export type Tarifa = {
   lleva_iva: boolean;
   /** El precio sale de `tabulador`; `precio` no se usa */
   usa_tabulador: boolean;
+  /** Se cobra sola al dar de alta, por el tiempo en la zona */
+  es_estancia: boolean;
   /** Renglones de menor a mayor; vacío = Dirección no los ha capturado */
   tabulador: FilaTabulador[];
 };
@@ -101,6 +103,27 @@ export type InsumoCargo = {
   /** null = almacén general */
   zona_slug: string | null;
 };
+
+/** Tiempo en una zona que cobra estancia (función `estancias_por_cobrar`). */
+export type EstanciaPorCobrar = {
+  estancia_id: number;
+  zona_slug: string;
+  tarifa_id: number;
+  concepto: string;
+  /** Salida de la zona, o el momento del alta */
+  fin: string;
+  horas: number;
+  /** null = el tabulador todavía no tiene precios */
+  importe: number | null;
+  lleva_iva: boolean;
+  /** Alguien ya cargó esta tarifa desde que el paciente entró */
+  ya_cargada: boolean;
+  /** Lo que ya se cargó, sin IVA */
+  cargado: number;
+};
+
+/** Recibido en pedidos para el paciente y que no está en su cuenta. */
+export type InsumoSinCargar = { nombre: string; cantidad: number };
 
 /** Los valores del enum `public.estado_cirugia`. */
 export type EstadoCirugia = "programada" | "en-curso" | "terminada" | "cancelada";
@@ -259,6 +282,24 @@ export function calcularCuenta(estancias: Estancia[], cargos: Cargo[]): Cuenta {
       total: redondear(suma.total),
     },
   };
+}
+
+/** Totales de la cuenta si además se cobran las estancias que faltan. */
+export function totalesConEstancias(
+  estancias: Estancia[],
+  cargos: Cargo[],
+  porCobrar: EstanciaPorCobrar[],
+): Totales {
+  const extra = porCobrar
+    .filter((e) => !e.ya_cargada && e.importe !== null)
+    .map((e) => ({
+      estancia_id: e.estancia_id,
+      importe: e.importe,
+      lleva_iva: e.lleva_iva,
+      categoria: "Servicio",
+      momento: e.fin,
+    })) as Cargo[];
+  return calcularCuenta(estancias, [...cargos, ...extra]).totales;
 }
 
 // Formato ----------------------------------------------------------------------

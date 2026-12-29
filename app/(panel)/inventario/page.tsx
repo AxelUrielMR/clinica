@@ -4,6 +4,7 @@ import { InventoryView } from "@/components/inventario/inventory-view";
 import { PageHeader } from "@/components/layout/page-header";
 import { requerirSesion } from "@/lib/auth";
 import { listarProductos } from "@/lib/inventario";
+import { estadoStock } from "@/lib/inventario-formato";
 import { listarVales } from "@/lib/vales";
 import { listarZonas } from "@/lib/zonas";
 
@@ -55,14 +56,19 @@ async function Inventario() {
     );
   }
 
-  // La zona de la cuenta; Dirección ve todas
+  // La zona de la cuenta; null = Dirección, que lleva el almacén general y de
+  // las áreas solo recibe avisos
   const zona = sesion.direccion ? null : sesion.zona;
   return (
     <InventoryView
-      productos={zona ? productos.filter((p) => p.zona_slug === zona) : productos}
+      productos={productos.filter((p) => p.zona_slug === zona)}
+      alertasAreas={
+        sesion.direccion
+          ? productos.filter((p) => p.zona_slug !== null && estadoStock(p) !== "ok")
+          : []
+      }
       zonas={zonas}
       zonaActual={zonas.find((z) => z.slug === zona) ?? null}
-      zonaFija={!sesion.direccion}
       esDireccion={sesion.direccion}
       pedidosPendientes={
         zona ? pendientes.filter((v) => v.zona_slug === zona).length : pendientes.length

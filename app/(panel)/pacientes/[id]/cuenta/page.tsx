@@ -3,12 +3,13 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BotonImprimir } from "@/components/cuentas/boton-imprimir";
+import { PendientesCuenta } from "@/components/cuentas/pendientes-cuenta";
 import { TablaCuenta, Totales } from "@/components/cuentas/tabla-cuenta";
 import { PageHeader } from "@/components/layout/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { CARD } from "@/components/ui/estilos";
 import { requerirSesion } from "@/lib/auth";
-import { leerMovimientos } from "@/lib/cuentas";
+import { estanciasPorCobrar, insumosSinCargar, leerMovimientos } from "@/lib/cuentas";
 import { calcularCuenta, dinero, formatoFechaHora, marcaActual } from "@/lib/cuentas-formato";
 import { leerPaciente } from "@/lib/pacientes";
 import { formatoFechaCorta } from "@/lib/pacientes-formato";
@@ -29,14 +30,20 @@ export default function CuentaPage({ params }: Props) {
 }
 
 async function CuentaPaciente({ params }: Props) {
-  await requerirSesion();
+  const sesion = await requerirSesion();
   const { id: idTexto } = await params;
   const id = Number(idTexto);
   if (!/^\d+$/.test(idTexto) || !Number.isSafeInteger(id)) notFound();
 
-  let datos;
+  let datos, sinCargar;
   try {
-    datos = await Promise.all([leerPaciente(id), leerMovimientos(id), listarZonas()]);
+    datos = await Promise.all([
+      leerPaciente(id),
+      leerMovimientos(id),
+      listarZonas(),
+      estanciasPorCobrar(id),
+    ]);
+    sinCargar = await insumosSinCargar(id, datos[1].cargos);
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
@@ -44,7 +51,7 @@ async function CuentaPaciente({ params }: Props) {
       </p>
     );
   }
-  const [paciente, { estancias, cargos }, zonas] = datos;
+  const [paciente, { estancias, cargos }, zonas, porCobrar] = datos;
   if (!paciente) notFound();
 
   const ahora = marcaActual();
@@ -73,6 +80,15 @@ async function CuentaPaciente({ params }: Props) {
           }
         />
       </div>
+
+      <PendientesCuenta
+        pacienteId={id}
+        conAlta={final}
+        esDireccion={sesion.direccion}
+        estancias={porCobrar}
+        sinCargar={sinCargar}
+        nombresZona={nombresZona}
+      />
 
       <article className="flex flex-col gap-5">
         <header className={`${CARD} flex flex-wrap items-start justify-between gap-4 p-5 print:border-0 print:p-0 print:shadow-none`}>

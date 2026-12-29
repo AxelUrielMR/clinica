@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DarAlta, Trasladar } from "@/components/cuentas/acciones-paciente";
+import { PendientesCuenta } from "@/components/cuentas/pendientes-cuenta";
 import { RegistrarCargo } from "@/components/cuentas/registrar-cargo";
 import { TablaCuenta, Totales } from "@/components/cuentas/tabla-cuenta";
 import { PageHeader } from "@/components/layout/page-header";
@@ -11,7 +12,9 @@ import { CARD } from "@/components/ui/estilos";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { requerirSesion } from "@/lib/auth";
 import {
+  estanciasPorCobrar,
   insumosParaCargo,
+  insumosSinCargar,
   leerMovimientos,
   listarCirugias,
   listarTarifas,
@@ -51,7 +54,7 @@ async function Expediente({ params }: Props) {
   const id = Number(idTexto);
   if (!/^\d+$/.test(idTexto) || !Number.isSafeInteger(id)) notFound();
 
-  let datos;
+  let datos, sinCargar;
   try {
     datos = await Promise.all([
       leerPaciente(id),
@@ -60,7 +63,9 @@ async function Expediente({ params }: Props) {
       listarCirugias({ paciente: id }),
       insumosParaCargo(),
       listarTarifas(),
+      estanciasPorCobrar(id),
     ]);
+    sinCargar = await insumosSinCargar(id, datos[1].cargos);
   } catch (error) {
     return (
       <p role="alert" className={`${CARD} p-6 text-body-md text-error`}>
@@ -68,7 +73,8 @@ async function Expediente({ params }: Props) {
       </p>
     );
   }
-  const [paciente, { estancias, cargos }, zonas, cirugias, insumos, tarifas] = datos;
+  const [paciente, { estancias, cargos }, zonas, cirugias, insumos, tarifas, porCobrar] =
+    datos;
   // RLS: tampoco existe si es de otra zona
   if (!paciente) notFound();
 
@@ -109,7 +115,7 @@ async function Expediente({ params }: Props) {
                   zonaActual={paciente.zona_slug}
                   zonas={zonas.map((z) => ({ slug: z.slug, nombre: z.nombre }))}
                 />
-                <DarAlta pacienteId={id} nombre={paciente.nombre} />
+                <DarAlta pacienteId={id} nombre={paciente.nombre} nombresZona={nombresZona} />
               </>
             )}
             <ButtonLink href={`/pacientes/${id}/cuenta`} variant="secondary" icon="receipt_long">
@@ -261,6 +267,14 @@ async function Expediente({ params }: Props) {
             </p>
           </div>
         </div>
+        <PendientesCuenta
+          pacienteId={id}
+          conAlta={conAlta}
+          esDireccion={sesion.direccion}
+          estancias={porCobrar}
+          sinCargar={sinCargar}
+          nombresZona={nombresZona}
+        />
         <TablaCuenta
           cuenta={cuenta}
           nombresZona={nombresZona}

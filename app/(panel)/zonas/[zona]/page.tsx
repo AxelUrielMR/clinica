@@ -8,6 +8,7 @@ import { CARD } from "@/components/ui/estilos";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabuladores } from "@/components/zonas/tabuladores";
 import { ZoneCosts } from "@/components/zonas/zone-costs";
+import { QUIROFANO } from "@/lib/acceso";
 import { puedeVerZona, requerirSesion } from "@/lib/auth";
 import {
   cargosDeZonaDesde,
@@ -37,8 +38,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const encontrada = zonas.find((z) => z.slug === zona);
   return { title: encontrada ? `Detalle de Zona: ${encontrada.nombre}` : "Zonas" };
 }
-
-const QUIROFANO = "quirofano";
 
 export default function ZonaDetallePage({ params }: Props) {
   return (
