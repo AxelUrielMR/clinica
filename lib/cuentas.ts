@@ -79,8 +79,9 @@ export async function estanciasPorCobrar(pacienteId: number, momento?: string) {
 
 /**
  * Lo que se recibió en pedidos para el paciente y no está en su cuenta (por
- * nombre y cantidad): un pedido no se cobra solo. Es un aviso, porque pudo
- * no usarse. Una zona solo ve sus pedidos (RLS); Dirección, todos.
+ * nombre y cantidad). Los pedidos se cargan solos; aquí queda lo que no se
+ * pudo (sin precio o escrito a mano) y los pedidos anteriores a ese cambio.
+ * Es un aviso, porque pudo no usarse. Una zona solo ve sus pedidos (RLS); Dirección, todos.
  */
 export async function insumosSinCargar(pacienteId: number, cargos: Cargo[]) {
   const supabase = await crearClienteSupabase();

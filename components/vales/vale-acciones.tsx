@@ -78,19 +78,26 @@ export function ConfirmarRecibido({
   supervisorGuardia,
   movimientos,
   nombreZona,
+  paciente,
+  cargados,
 }: {
   id: number;
   supervisorGuardia: string;
   movimientos: MovimientoPedido[];
   nombreZona: string;
+  /** Nombre del paciente del pedido; null = es para la zona */
+  paciente: string | null;
+  /** `orden` de los renglones que ya se cargaron al paciente */
+  cargados: number[];
 }) {
   const [abierto, setAbierto] = useState(false);
   return (
     <>
       <div className="flex flex-col gap-3">
         <p className="text-body-sm text-on-surface-variant">
-          Al confirmar, lo recibido sale del almacén general y entra al inventario de{" "}
-          {nombreZona}.
+          {paciente !== null
+            ? "Lo pedido ya se cargó a la cuenta del paciente. Al confirmar, solo se ajusta si llegó otra cantidad."
+            : `Al confirmar, lo recibido sale del almacén general y entra al inventario de ${nombreZona}.`}
         </p>
         <div className="flex justify-end">
           <Button icon="verified" onClick={() => setAbierto(true)}>
@@ -104,6 +111,8 @@ export function ConfirmarRecibido({
           supervisorGuardia={supervisorGuardia}
           movimientos={movimientos}
           nombreZona={nombreZona}
+          paciente={paciente}
+          cargados={cargados}
           onClose={() => setAbierto(false)}
         />
       ) : null}
@@ -118,12 +127,16 @@ function ConfirmarDialog({
   supervisorGuardia,
   movimientos,
   nombreZona,
+  paciente,
+  cargados,
   onClose,
 }: {
   id: number;
   supervisorGuardia: string;
   movimientos: MovimientoPedido[];
   nombreZona: string;
+  paciente: string | null;
+  cargados: number[];
   onClose: () => void;
 }) {
   const [estado, accion, enviando] = useActionState(confirmarRecibido, INICIAL);
@@ -131,15 +144,23 @@ function ConfirmarDialog({
     Object.fromEntries(movimientos.map((m) => [m.orden, String(m.surtido ?? m.pedido)])),
   );
 
-  const faltantes = movimientos.filter((m) => {
-    const n = Number(cantidades[m.orden]);
-    return m.producto_id !== null && m.origen_existencia !== null && n > m.origen_existencia;
-  });
+  const paraPaciente = paciente !== null;
+  // Con paciente, la existencia la revisa el servidor: parte ya se descontó
+  const faltantes = paraPaciente
+    ? []
+    : movimientos.filter((m) => {
+        const n = Number(cantidades[m.orden]);
+        return m.producto_id !== null && m.origen_existencia !== null && n > m.origen_existencia;
+      });
 
   return (
     <Modal
       titulo="Confirmar lo que llegó"
-      descripcion="Revisa cuánto llegó de cada renglón. Así se moverán las existencias."
+      descripcion={
+        paraPaciente
+          ? "Revisa cuánto llegó de cada renglón. La cuenta del paciente queda con esa cantidad."
+          : "Revisa cuánto llegó de cada renglón. Así se moverán las existencias."
+      }
       ancho="max-w-4xl"
       onClose={onClose}
     >
@@ -159,8 +180,16 @@ function ConfirmarDialog({
               <tr className="text-label-md text-on-surface-variant">
                 <th scope="col" className={CELDA}>Producto</th>
                 <th scope="col" className={`${CELDA} w-28`}>Llegó</th>
-                <th scope="col" className={CELDA}>Sale de: Almacén general</th>
-                <th scope="col" className={CELDA}>Entra a: {nombreZona}</th>
+                {paraPaciente ? (
+                  <th scope="col" colSpan={2} className={CELDA}>
+                    Cuenta de {paciente || "paciente"}
+                  </th>
+                ) : (
+                  <>
+                    <th scope="col" className={CELDA}>Sale de: Almacén general</th>
+                    <th scope="col" className={CELDA}>Entra a: {nombreZona}</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/40">
@@ -168,7 +197,7 @@ function ConfirmarDialog({
                 const texto = cantidades[m.orden] ?? "";
                 const n = /^\d+$/.test(texto) ? Number(texto) : 0;
                 const falta =
-                  m.producto_id !== null && m.origen_existencia !== null && n > m.origen_existencia;
+                  !paraPaciente && m.producto_id !== null && m.origen_existencia !== null && n > m.origen_existencia;
                 return (
                   <tr key={m.orden} className="align-top text-body-sm">
                     <td className={`${CELDA} text-on-surface`}>
@@ -194,7 +223,15 @@ function ConfirmarDialog({
                         className={`${CAMPO} tabular-nums ${falta ? "border-error!" : ""}`}
                       />
                     </td>
-                    {m.producto_id === null ? (
+                    {paraPaciente ? (
+                      <td colSpan={2} className={`${CELDA} text-on-surface-variant`}>
+                        {cargados.includes(m.orden)
+                          ? "Ya cargado. Si cambias la cantidad, se ajustan la cuenta y el almacén general."
+                          : m.producto_id === null
+                            ? "No está en el inventario: no se carga solo."
+                            : "Falta cargarlo: se carga al confirmar, si tiene precio y hay existencia."}
+                      </td>
+                    ) : m.producto_id === null ? (
                       <td colSpan={2} className={`${CELDA} text-on-surface-variant`}>
                         No está en el inventario: no se mueve ninguna existencia.
                       </td>
@@ -268,7 +305,7 @@ function ConfirmarDialog({
             disabled={enviando || faltantes.length > 0}
             className="disabled:opacity-60"
           >
-            {enviando ? "Confirmando…" : "Confirmar y mover existencias"}
+            {enviando ? "Confirmando…" : paraPaciente ? "Confirmar recibido" : "Confirmar y mover existencias"}
           </Button>
         </div>
       </form>

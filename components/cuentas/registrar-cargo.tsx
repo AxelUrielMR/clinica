@@ -64,7 +64,7 @@ export function RegistrarCargo({
       {abierto ? (
         <Modal
           titulo={etiqueta}
-          descripcion="Se suma a la cuenta del paciente, en la zona donde está."
+          descripcion="Se suma a la cuenta del paciente, en la zona donde está. Lo que se pidió a Dirección para el paciente ya se cargó solo: no lo registres otra vez."
           ancho="max-w-2xl"
           onClose={() => setAbierto(false)}
         >

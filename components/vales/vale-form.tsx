@@ -48,6 +48,7 @@ export function ValeForm({
   const [renglones, setRenglones] = useState<Renglon[]>([]);
   const [siguienteId, setSiguienteId] = useState(1);
   const [zona, setZona] = useState(zonaInicial);
+  const [pacienteId, setPacienteId] = useState("");
   const porId = new Map(insumos.map((p) => [p.id, p]));
   const pacientesZona = pacientes.filter((p) => p.zona_slug === zona);
 
@@ -96,7 +97,10 @@ export function ValeForm({
               required
               disabled={zonaFija}
               value={zona}
-              onChange={(e) => setZona(e.target.value)}
+              onChange={(e) => {
+                setZona(e.target.value);
+                setPacienteId("");
+              }}
               className={CAMPO}
             >
               <option value="" disabled>
@@ -116,7 +120,12 @@ export function ValeForm({
             <input name="cama" autoComplete="off" className={CAMPO} />
           </Campo>
           <Campo etiqueta="Paciente" opcional>
-            <select name="paciente_id" defaultValue="" className={CAMPO}>
+            <select
+              name="paciente_id"
+              value={pacienteId}
+              onChange={(e) => setPacienteId(e.target.value)}
+              className={CAMPO}
+            >
               <option value="">Sin paciente (para la zona)</option>
               {pacientesZona.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -126,6 +135,11 @@ export function ValeForm({
             </select>
           </Campo>
         </div>
+        <p className="text-body-sm text-on-surface-variant">
+          {pacienteId
+            ? "Al enviar el pedido se carga a la cuenta del paciente y se descuenta del almacén general. No hay que registrar el cargo aparte."
+            : "Sin paciente, lo recibido entra al stock de la zona y no se carga a ninguna cuenta."}
+        </p>
       </section>
 
       <section className={`${CARD} flex flex-col gap-4 p-6`}>
@@ -192,6 +206,9 @@ export function ValeForm({
                           {producto
                             ? `${producto.categoria} · hay ${producto.existencia} ${producto.unidad}`
                             : "No está en el inventario: se pedirá con este nombre."}
+                          {pacienteId && (!producto || producto.precio === null)
+                            ? " Sin precio: no se cargará solo a la cuenta."
+                            : ""}
                         </span>
                       ) : null}
                     </td>

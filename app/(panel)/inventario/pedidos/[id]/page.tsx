@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmarRecibido, ResolverVale } from "@/components/vales/vale-acciones";
 import { requerirSesion } from "@/lib/auth";
-import { leerVale, movimientosPedido } from "@/lib/vales";
+import { leerVale, movimientosPedido, type ValeRenglon } from "@/lib/vales";
 import {
   ESTADO_VALE,
   formatoFecha,
@@ -46,6 +46,7 @@ async function DetalleVale({ params }: Props) {
 
   const estado = ESTADO_VALE[vale.estado];
   const esDireccion = sesion.direccion;
+  const paraPaciente = vale.paciente_id !== null;
 
   return (
     <>
@@ -125,6 +126,11 @@ async function DetalleVale({ params }: Props) {
                             No está en el inventario
                           </span>
                         )}
+                        {paraPaciente && vale.estado !== "rechazado" ? (
+                          <span className="block text-body-sm text-on-surface-variant">
+                            {textoCargo(item, Boolean(vale.recibido_en))}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-6 py-3 text-right text-body-md text-on-surface tabular-nums">
                         {item.cantidad}
@@ -211,6 +217,8 @@ async function DetalleVale({ params }: Props) {
                 supervisorGuardia={vale.supervisor_guardia}
                 movimientos={movimientos}
                 nombreZona={vale.zona?.nombre_corto ?? vale.zona_slug}
+                paciente={paraPaciente ? vale.paciente : null}
+                cargados={vale.items.filter((i) => i.cargado).map((i) => i.orden)}
               />
             </div>
           ) : null}
@@ -218,6 +226,15 @@ async function DetalleVale({ params }: Props) {
       </div>
     </>
   );
+}
+
+/** Si el renglón ya está en la cuenta del paciente. */
+function textoCargo(item: ValeRenglon, recibido: boolean) {
+  if (item.cargado) return "Cargado a la cuenta del paciente";
+  if (item.producto_id === null) return "No se carga solo: no tiene precio";
+  return recibido
+    ? "No se cargó: regístralo en el expediente"
+    : "Sin cargar por falta de existencia o de precio: se intenta de nuevo al recibirlo";
 }
 
 function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {

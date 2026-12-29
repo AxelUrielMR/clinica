@@ -14,6 +14,13 @@ export type ValeItem = {
   producto_id: number | null;
 };
 
+/** Renglón guardado de un pedido. */
+export type ValeRenglon = ValeItem & {
+  orden: number;
+  /** Ya se cargó al paciente (aunque después se haya quitado el cargo) */
+  cargado: boolean;
+};
+
 type Zona = { nombre: string; nombre_corto: string };
 
 export type ValeResumen = {
@@ -42,7 +49,7 @@ export type Vale = Omit<ValeResumen, "items"> & {
   observaciones: string;
   motivo_rechazo: string | null;
   resuelto_en: string | null;
-  items: ValeItem[];
+  items: ValeRenglon[];
 };
 
 const COLUMNAS_RESUMEN =
@@ -103,7 +110,7 @@ export async function leerVale(id: number) {
   const { data, error } = await supabase
     .from("vales")
     .select(
-      "*, zona:zonas(nombre, nombre_corto), items:vale_items(nombre, cantidad, surtido, producto_id, orden)",
+      "*, zona:zonas(nombre, nombre_corto), items:vale_items(nombre, cantidad, surtido, producto_id, orden, cargado)",
     )
     .eq("id", id)
     .order("orden", { referencedTable: "vale_items" })
