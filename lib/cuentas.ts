@@ -120,6 +120,20 @@ export async function insumosParaCargo() {
   return (data ?? []) as unknown as InsumoCargo[];
 }
 
+/**
+ * Productos que se pueden pedir: solo los del almacén general, para todas las
+ * zonas. Con el stock de la zona incluido, cada producto saldría dos veces.
+ */
+export async function insumosParaPedido() {
+  const supabase = await crearClienteSupabase();
+  const { data, error } = await supabase
+    .rpc("insumos_para_cargo")
+    .is("zona_slug", null)
+    .range(0, 4999);
+  if (error) throw new Error(mensajeError(error));
+  return (data ?? []) as unknown as InsumoCargo[];
+}
+
 type FilaCirugia = Omit<Cirugia, "personal"> & {
   personal: (Cirugia["personal"][number] & { orden: number })[];
 };

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ValeForm } from "@/components/vales/vale-form";
 import { requerirSesion } from "@/lib/auth";
-import { insumosParaCargo } from "@/lib/cuentas";
+import { insumosParaPedido } from "@/lib/cuentas";
 import { listarPacientes } from "@/lib/pacientes";
 import { zonasParaVale } from "@/lib/vales";
 import { ahoraEnMexico } from "@/lib/vales-formato";
@@ -41,7 +41,7 @@ async function Formulario({ searchParams }: Props) {
   try {
     [zonas, insumos, pacientes] = await Promise.all([
       zonasParaVale(),
-      insumosParaCargo(),
+      insumosParaPedido(),
       listarPacientes(),
     ]);
   } catch (error) {

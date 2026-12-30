@@ -39,7 +39,7 @@ export function ValeForm({
   zonaFija: boolean;
   fecha: string;
   hora: string;
-  /** Productos del inventario que se pueden pedir */
+  /** Productos del almacén general: lo único que se puede pedir */
   insumos: InsumoCargo[];
   /** Pacientes de la zona, para ligar el pedido a uno */
   pacientes: { id: number; nombre: string; zona_slug: string }[];
@@ -191,7 +191,7 @@ export function ValeForm({
                         // El renglón recién agregado recibe el foco
                         autoFocus={indice === renglones.length - 1 && r.nombre === ""}
                         etiqueta={`Medicamento o material, renglón ${indice + 1}`}
-                        placeholder="Busca en el inventario o escribe el nombre"
+                        placeholder="Busca en el almacén general o escribe el nombre"
                         texto={r.nombre}
                         elegido={producto}
                         onTexto={(texto) => {
@@ -204,8 +204,8 @@ export function ValeForm({
                       {r.nombre ? (
                         <span className="mt-1 block text-body-sm text-on-surface-variant">
                           {producto
-                            ? `${producto.categoria} · hay ${producto.existencia} ${producto.unidad}`
-                            : "No está en el inventario: se pedirá con este nombre."}
+                            ? `${producto.categoria} · hay ${producto.existencia} ${producto.unidad} en el almacén general`
+                            : "No está en el almacén general: se pedirá con este nombre."}
                           {pacienteId && (!producto || producto.precio === null)
                             ? " Sin precio: no se cargará solo a la cuenta."
                             : ""}

@@ -173,7 +173,7 @@ export function BuscadorProducto({
           {resultados.length === 0 ? (
             <li className="px-3 py-2.5 text-body-sm text-on-surface-variant">
               {libre
-                ? "No está en el inventario: se pedirá con el nombre que escribiste."
+                ? "No está en el almacén general: se pedirá con el nombre que escribiste."
                 : "Ningún producto coincide."}
             </li>
           ) : (
