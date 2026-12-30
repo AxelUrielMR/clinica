@@ -58,7 +58,7 @@ const FIELD =
 
 export function InventoryView({
   productos,
-  alertasAreas,
+  stockZonas,
   zonas,
   zonaActual,
   esDireccion,
@@ -66,8 +66,8 @@ export function InventoryView({
 }: {
   /** El inventario que la cuenta modifica: su zona o el almacén general */
   productos: Producto[];
-  /** Dirección: faltantes y sobre stock de las áreas, solo para consulta */
-  alertasAreas: Producto[];
+  /** Dirección: el stock de todas las zonas, solo para consulta */
+  stockZonas: Producto[];
   zonas: Zona[];
   /** La zona de la cuenta; null = Dirección (almacén general) */
   zonaActual: Zona | null;
@@ -333,7 +333,7 @@ export function InventoryView({
       </div>
 
       {esDireccion ? (
-        <AlertasAreas productos={alertasAreas} zoneName={zoneName} busqueda={busqueda} />
+        <StockZonas productos={stockZonas} zoneName={zoneName} busqueda={busqueda} />
       ) : null}
 
       {editando !== undefined ? (
@@ -362,8 +362,8 @@ export function InventoryView({
   );
 }
 
-/** Para Dirección: qué le falta o le sobra a cada área. No se edita aquí. */
-function AlertasAreas({
+/** Para Dirección: el stock de cada zona. Solo lectura: nada se edita aquí. */
+function StockZonas({
   productos,
   zoneName,
   busqueda,
@@ -376,29 +376,34 @@ function AlertasAreas({
   const [tipo, setTipo] = useState("");
   const filtrados = productos.filter((p) => {
     if (zona && p.zona_slug !== zona) return false;
-    if (tipo && (estadoStock(p) === "sobre") !== (tipo === "sobre")) return false;
+    const estado = estadoStock(p);
+    if (tipo && estado === "ok") return false;
+    if (tipo === "falta" && estado === "sobre") return false;
+    if (tipo === "sobre" && estado !== "sobre") return false;
     return coincide(`${p.codigo} ${p.nombre} ${p.categoria}`, busqueda);
   });
   const [visible, paginacion] = usePaginacion(filtrados, `${zona}|${tipo}|${busqueda}`);
+  const alertas = productos.filter((p) => estadoStock(p) !== "ok").length;
 
   return (
-    <section aria-labelledby="alertas-areas" className="flex flex-col gap-3">
+    <section aria-labelledby="stock-zonas" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="alertas-areas" className="text-title-lg text-on-surface">
-            Alertas de las áreas ({productos.length})
+          <h2 id="stock-zonas" className="text-title-lg text-on-surface">
+            Stock de las zonas
           </h2>
           <p className="text-body-sm text-on-surface-variant">
-            Faltantes y sobre stock. Solo consulta: cada área modifica su propio stock.
+            Solo consulta: cada zona modifica su propio stock. {alertas}{" "}
+            {alertas === 1 ? "producto" : "productos"} con faltante o sobre stock.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Select
-            aria-label="Filtrar alertas por área"
+            aria-label="Filtrar stock por zona"
             value={zona}
             onChange={(event) => setZona(event.target.value)}
           >
-            <option value="">Todas las áreas</option>
+            <option value="">Todas las zonas</option>
             {[...zoneName].map(([slug, nombre]) => (
               <option key={slug} value={slug}>
                 {nombre}
@@ -406,11 +411,12 @@ function AlertasAreas({
             ))}
           </Select>
           <Select
-            aria-label="Filtrar por tipo de alerta"
+            aria-label="Filtrar stock de las zonas por estado"
             value={tipo}
             onChange={(event) => setTipo(event.target.value)}
           >
-            <option value="">Faltantes y sobre stock</option>
+            <option value="">Todo el stock</option>
+            <option value="alertas">Faltantes y sobre stock</option>
             <option value="falta">Solo faltantes</option>
             <option value="sobre">Solo sobre stock</option>
           </Select>
@@ -422,7 +428,7 @@ function AlertasAreas({
           <table className="w-full border-collapse text-left">
             <thead className="border-b border-outline-variant/60 bg-surface-container-low">
               <tr>
-                {["Área", "Producto", "Stock actual", "Mínimo", "Máximo", "Estado"].map((titulo) => (
+                {["Zona", "Producto", "Stock actual", "Mínimo", "Máximo", "Estado"].map((titulo) => (
                   <th
                     key={titulo}
                     scope="col"
@@ -466,8 +472,8 @@ function AlertasAreas({
                     className="px-5 py-10 text-center text-body-md text-on-surface-variant"
                   >
                     {productos.length === 0
-                      ? "Ninguna área tiene faltantes ni sobre stock."
-                      : "Ninguna alerta coincide con los filtros."}
+                      ? "Las zonas todavía no tienen productos en su stock."
+                      : "Ningún producto coincide con los filtros."}
                   </td>
                 </tr>
               ) : null}
@@ -475,7 +481,7 @@ function AlertasAreas({
           </table>
         </div>
         <TableFooter
-          summary={resumenPagina(paginacion, ["alerta", "alertas"], productos.length)}
+          summary={resumenPagina(paginacion, ["producto", "productos"], productos.length)}
           paginacion={paginacion}
         />
       </div>
