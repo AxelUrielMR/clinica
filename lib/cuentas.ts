@@ -8,6 +8,7 @@ import type {
   InsumoSinCargar,
   Tarifa,
 } from "./cuentas-formato";
+import { requerirSesion } from "./auth";
 import type { EstadoPaciente } from "./pacientes-formato";
 import { crearClienteSupabase } from "./supabase/server";
 import { normalizar } from "./texto";
@@ -110,12 +111,16 @@ export async function insumosSinCargar(pacienteId: number, cargos: Cargo[]) {
 }
 
 /**
- * Productos que se pueden cargar: del almacén general y, si la cuenta es de
- * una zona, los suyos. Dirección no descuenta del stock de las zonas.
+ * Productos que se pueden cargar a mano: cada cuenta, solo los de su stock.
+ * Una zona, los suyos (lo demás lo pide); Dirección, los del almacén general.
  */
 export async function insumosParaCargo() {
+  const { zona } = await requerirSesion();
   const supabase = await crearClienteSupabase();
-  const { data, error } = await supabase.rpc("insumos_para_cargo").range(0, 4999);
+  const todos = supabase.rpc("insumos_para_cargo");
+  const { data, error } = await (
+    zona === null ? todos.is("zona_slug", null) : todos.eq("zona_slug", zona)
+  ).range(0, 4999);
   if (error) throw new Error(mensajeError(error));
   return (data ?? []) as unknown as InsumoCargo[];
 }

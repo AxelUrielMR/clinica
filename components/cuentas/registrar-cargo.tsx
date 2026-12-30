@@ -29,6 +29,7 @@ export function RegistrarCargo({
   pacienteId,
   cirugiaId,
   insumos,
+  stockDeZona,
   tarifas,
   nombresZona,
   horasSugeridas,
@@ -37,7 +38,10 @@ export function RegistrarCargo({
   pacienteId: number;
   /** El cargo se hizo en esta cirugía */
   cirugiaId?: number;
+  /** Productos del stock de la cuenta */
   insumos: InsumoCargo[];
+  /** La cuenta es de una zona: descuenta de su stock, no del almacén general */
+  stockDeZona: boolean;
   /** Tarifas de las zonas donde ha estado el paciente */
   tarifas: Tarifa[];
   nombresZona: Record<string, string>;
@@ -91,6 +95,7 @@ export function RegistrarCargo({
               pacienteId={pacienteId}
               cirugiaId={cirugiaId}
               insumos={insumos}
+              stockDeZona={stockDeZona}
               nombresZona={nombresZona}
               onDone={(m) => {
                 setAbierto(false);
@@ -122,12 +127,14 @@ function FormInsumo({
   pacienteId,
   cirugiaId,
   insumos,
+  stockDeZona,
   nombresZona,
   onDone,
 }: {
   pacienteId: number;
   cirugiaId?: number;
   insumos: InsumoCargo[];
+  stockDeZona: boolean;
   nombresZona: Record<string, string>;
   onDone: (mensaje: string) => void;
 }) {
@@ -158,7 +165,14 @@ function FormInsumo({
       {cirugiaId ? <input type="hidden" name="cirugia" value={cirugiaId} /> : null}
       <input type="hidden" name="producto" value={elegido?.id ?? ""} />
 
-      <Campo etiqueta="Producto" ayuda="Escribe el nombre o el código y elige de la lista.">
+      <Campo
+        etiqueta="Producto"
+        ayuda={
+          stockDeZona
+            ? "Se descuenta del stock de tu zona. Lo que no tengas, pídelo a Dirección para el paciente y se carga solo."
+            : "Se descuenta del almacén general. Escribe el nombre o el código y elige de la lista."
+        }
+      >
         <BuscadorProducto
           productos={insumos}
           nombresZona={nombresZona}

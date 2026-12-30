@@ -125,6 +125,7 @@ async function Expediente({ params }: Props) {
               <RegistrarCargo
                 pacienteId={id}
                 insumos={insumos}
+                stockDeZona={!sesion.direccion}
                 tarifas={tarifas.filter((t) => zonasVisitadas.has(t.zona_slug))}
                 nombresZona={nombresZona}
                 horasSugeridas={horasSugeridas}

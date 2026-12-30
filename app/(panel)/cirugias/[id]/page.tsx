@@ -215,6 +215,7 @@ async function DetalleCirugia({ params }: Props) {
                 pacienteId={cirugia.paciente_id}
                 cirugiaId={id}
                 insumos={insumos}
+                stockDeZona={!sesion.direccion}
                 tarifas={tarifas}
                 nombresZona={nombresZona}
                 horasSugeridas={horas ? { [cirugia.zona_slug]: horas } : undefined}
