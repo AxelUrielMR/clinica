@@ -42,7 +42,7 @@ async function Formulario({ searchParams }: Props) {
     [zonas, insumos, pacientes] = await Promise.all([
       zonasParaVale(),
       insumosParaPedido(),
-      listarPacientes(),
+      listarPacientes({ zonaActual: sesion.zona }),
     ]);
   } catch (error) {
     return (

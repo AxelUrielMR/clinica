@@ -8,7 +8,7 @@ import { TablaCuenta, Totales } from "@/components/cuentas/tabla-cuenta";
 import { PageHeader } from "@/components/layout/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { CARD } from "@/components/ui/estilos";
-import { requerirSesion } from "@/lib/auth";
+import { requerirSesion, yaSeTraslado } from "@/lib/auth";
 import { estanciasPorCobrar, insumosSinCargar, leerMovimientos } from "@/lib/cuentas";
 import { calcularCuenta, dinero, formatoFechaHora, marcaActual } from "@/lib/cuentas-formato";
 import { leerPaciente } from "@/lib/pacientes";
@@ -58,6 +58,13 @@ async function CuentaPaciente({ params }: Props) {
   const nombresZona = Object.fromEntries(zonas.map((z) => [z.slug, z.nombre]));
   const cuenta = calcularCuenta(estancias, cargos);
   const final = paciente.estado === "alta";
+  // Una zona anterior solo ve lo suyo: no es la cuenta completa
+  const trasladado = yaSeTraslado(sesion, paciente);
+  const titulo = trasladado
+    ? `Consumo en ${sesion.zona ? (nombresZona[sesion.zona] ?? sesion.zona) : "la zona"}`
+    : final
+      ? "Cuenta final"
+      : "Cuenta preliminar";
 
   return (
     <>
@@ -67,9 +74,9 @@ async function CuentaPaciente({ params }: Props) {
             { label: "Inicio", href: "/" },
             { label: "Pacientes", href: "/pacientes" },
             { label: paciente.nombre, href: `/pacientes/${id}` },
-            { label: "Cuenta" },
+            { label: trasladado ? "Consumo" : "Cuenta" },
           ]}
-          title={final ? "Cuenta final" : "Cuenta preliminar"}
+          title={titulo}
           actions={
             <>
               <ButtonLink href={`/pacientes/${id}`} variant="secondary" icon="arrow_back">
@@ -86,7 +93,7 @@ async function CuentaPaciente({ params }: Props) {
         conAlta={final}
         esDireccion={sesion.direccion}
         estancias={porCobrar}
-        sinCargar={sinCargar}
+        sinCargar={trasladado ? [] : sinCargar}
         nombresZona={nombresZona}
       />
 
@@ -101,7 +108,7 @@ async function CuentaPaciente({ params }: Props) {
           </div>
           <div className="text-right">
             <p className="text-title-md text-on-surface">
-              {final ? "Cuenta final" : "Cuenta preliminar"}
+              {titulo}
             </p>
             <p className="text-body-sm text-on-surface-variant tabular-nums">
               Emitida {formatoFechaHora(new Date(ahora).toISOString())}

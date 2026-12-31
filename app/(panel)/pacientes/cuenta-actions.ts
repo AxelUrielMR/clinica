@@ -146,8 +146,8 @@ export async function eliminarCargo(
 }
 
 /**
- * Pasa al paciente a otra zona a la hora indicada. Una cuenta de zona deja
- * de verlo, así que vuelve al directorio.
+ * Pasa al paciente a otra zona a la hora indicada. La zona conserva su
+ * expediente en solo lectura; vuelve al directorio con él elegido.
  */
 export async function trasladarPaciente(
   _prev: EstadoAccion,
@@ -170,7 +170,7 @@ export async function trasladarPaciente(
   });
   if (error) return { error: mensajeError(error) };
 
-  if (!sesion.direccion) redirect(`/pacientes`);
+  if (!sesion.direccion) redirect(`/pacientes?paciente=${paciente}`);
   refresh();
   return { error: null, mensaje: "Paciente trasladado." };
 }

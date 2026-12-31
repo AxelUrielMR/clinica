@@ -19,69 +19,84 @@ import type { Zona } from "@/lib/zonas";
 const CARD =
   "rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-sm";
 
+/** Filtro de una cuenta de zona: los que ya pasaron a otra. */
+const TRASLADADOS = "/trasladados";
+
 const CELL = "px-3 py-3.5 first:pl-5 last:pr-5";
 
 /** Filtros por zona + tabla de pacientes + panel del paciente elegido. */
 export function PatientDirectory({
   pacientes,
   zonas,
-  zonaFija,
+  zonaPropia,
   seleccionadoInicial,
 }: {
   pacientes: Paciente[];
   zonas: Zona[];
-  /** Cuenta de zona: RLS ya trae solo los suyos, así que no hay filtros. */
-  zonaFija: boolean;
+  /**
+   * Zona de la cuenta: RLS ya trae solo los que tiene o tuvo, y se filtran
+   * por eso. null = Dirección, que filtra por zona.
+   */
+  zonaPropia: string | null;
   seleccionadoInicial?: number;
 }) {
-  const [zonaFiltro, setZonaFiltro] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<string | null>(null);
   const [seleccionadoId, setSeleccionadoId] = useState(seleccionadoInicial);
 
   const zonaPorSlug = new Map(zonas.map((zona) => [zona.slug, zona]));
   // Lo que se escribe en el buscador del topbar
   const busqueda = useSearchParams().get("q") ?? "";
+  const trasladado = (p: Paciente) => zonaPropia !== null && p.zona_slug !== zonaPropia;
+  const pasaFiltro = (p: Paciente) =>
+    !filtro || (filtro === TRASLADADOS ? trasladado(p) : p.zona_slug === filtro);
   const filtrados = pacientes.filter(
     (p) =>
-      (!zonaFiltro || p.zona_slug === zonaFiltro) &&
+      pasaFiltro(p) &&
       coincide(`${p.nombre} ${p.expediente} ${p.medico}`, busqueda),
   );
-  const [visibles, paginacion] = usePaginacion(filtrados, `${zonaFiltro}|${busqueda}`);
+  const [visibles, paginacion] = usePaginacion(filtrados, `${filtro}|${busqueda}`);
   // Si el filtro oculta al paciente elegido, se muestra el primero visible
   const seleccionado = filtrados.find((p) => p.id === seleccionadoId) ?? visibles[0];
 
   const filtros = [
     { value: null, label: `Todos (${pacientes.length})` },
-    ...zonas.map((zona) => ({ value: zona.slug, label: zona.nombre_corto })),
+    ...(zonaPropia
+      ? [
+          {
+            value: zonaPropia,
+            label: `De esta zona (${pacientes.filter((p) => !trasladado(p)).length})`,
+          },
+          { value: TRASLADADOS, label: `Trasladados (${pacientes.filter(trasladado).length})` },
+        ]
+      : zonas.map((zona) => ({ value: zona.slug, label: zona.nombre_corto }))),
   ];
 
   return (
     <>
-      {zonaFija ? null : (
-        <div
-          role="group"
-          aria-label="Filtrar pacientes por zona"
-          className="flex flex-wrap items-center gap-2"
-        >
-          {filtros.map(({ value, label }) => {
-            const activo = zonaFiltro === value;
-            return (
-              <button
-                key={value ?? "todos"}
-                type="button"
-                aria-pressed={activo}
-                onClick={() => setZonaFiltro(value)}
-                className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-label-md transition-colors ${
-                  activo
-                    ? "border-primary bg-primary-container text-on-primary-container"
-                    : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div
+        role="group"
+        aria-label="Filtrar pacientes por zona"
+        className="flex flex-wrap items-center gap-2"
+      >
+        {filtros.map(({ value, label }) => {
+          const activo = filtro === value;
+          return (
+            <button
+              key={value ?? "todos"}
+              type="button"
+              aria-pressed={activo}
+              onClick={() => setFiltro(value)}
+              className={`inline-flex items-center rounded-full border px-3.5 py-1.5 text-label-md transition-colors ${
+                activo
+                  ? "border-primary bg-primary-container text-on-primary-container"
+                  : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className={`${CARD} min-w-0 overflow-hidden`}>
@@ -89,7 +104,7 @@ export function PatientDirectory({
             <table className="w-full border-collapse text-left">
               <thead className="border-b border-outline-variant/60 bg-surface-container-low">
                 <tr>
-                  {["Paciente", "Edad", "Zona asignada", "Estado", "Médico a cargo", "Ingreso"].map(
+                  {["Paciente", "Edad", "Zona actual", "Estado", "Médico a cargo", "Ingreso"].map(
                     (titulo) => (
                       <th
                         key={titulo}
@@ -168,7 +183,9 @@ export function PatientDirectory({
                         ? "Todavía no hay pacientes registrados."
                         : busqueda.trim()
                           ? "Ningún paciente coincide con la búsqueda."
-                          : "No hay pacientes en esta zona."}
+                          : filtro === TRASLADADOS
+                            ? "No hay pacientes trasladados a otra zona."
+                            : "No hay pacientes en esta zona."}
                     </td>
                   </tr>
                 ) : null}
@@ -187,7 +204,8 @@ export function PatientDirectory({
             key={seleccionado.id}
             paciente={seleccionado}
             zona={zonaPorSlug.get(seleccionado.zona_slug)}
-            mostrarEnlaceZona={!zonaFija}
+            mostrarEnlaceZona={zonaPropia === null}
+            trasladado={trasladado(seleccionado)}
           />
         ) : null}
       </div>
@@ -201,10 +219,13 @@ function PanelPaciente({
   paciente,
   zona,
   mostrarEnlaceZona,
+  trasladado,
 }: {
   paciente: Paciente;
   zona?: Zona;
   mostrarEnlaceZona: boolean;
+  /** Ya está en otra zona: aquí solo se consulta su registro */
+  trasladado: boolean;
 }) {
   const [estadoBorrado, borrar, borrando] = useActionState(eliminarPaciente, INICIAL);
   const [confirmando, setConfirmando] = useState(false);
@@ -307,19 +328,32 @@ function PanelPaciente({
         </form>
       ) : (
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
-          <Button
-            variant="secondary"
-            icon="delete"
-            onClick={() => setConfirmando(true)}
-            className="flex-1"
-          >
-            Eliminar
-          </Button>
-          <ButtonLink href={`/pacientes/${paciente.id}/editar`} variant="secondary" icon="edit" className="flex-1">
-            Editar
-          </ButtonLink>
+          {trasladado ? (
+            <p className="text-body-sm text-on-surface-variant">
+              Ya no está en esta zona. Su expediente y lo que se gastó aquí quedan para consulta.
+            </p>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                icon="delete"
+                onClick={() => setConfirmando(true)}
+                className="flex-1"
+              >
+                Eliminar
+              </Button>
+              <ButtonLink
+                href={`/pacientes/${paciente.id}/editar`}
+                variant="secondary"
+                icon="edit"
+                className="flex-1"
+              >
+                Editar
+              </ButtonLink>
+            </>
+          )}
           <ButtonLink href={`/pacientes/${paciente.id}`} icon="folder_open" className="w-full">
-            Expediente y cuenta
+            {trasladado ? "Expediente y consumo" : "Expediente y cuenta"}
           </ButtonLink>
         </div>
       )}

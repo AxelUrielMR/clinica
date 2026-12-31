@@ -86,6 +86,14 @@ export function puedeVerZona(sesion: Sesion, zona: string) {
   return sesion.direccion || sesion.zona === zona;
 }
 
+/**
+ * El paciente ya no está en la zona de la cuenta: conserva su expediente, en
+ * solo lectura y con lo de su zona.
+ */
+export function yaSeTraslado(sesion: Sesion, paciente: { zona_slug: string }) {
+  return !puedeVerZona(sesion, paciente.zona_slug);
+}
+
 /** A dónde va la cuenta al entrar. */
 export function inicioDe(sesion: Pick<Sesion, "direccion" | "zona">) {
   return sesion.direccion || !sesion.zona ? "/" : `/zonas/${sesion.zona}`;

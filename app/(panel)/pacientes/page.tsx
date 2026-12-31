@@ -54,7 +54,7 @@ async function Directorio({ searchParams }: Props) {
     <PatientDirectory
       pacientes={pacientes}
       zonas={zonas}
-      zonaFija={!sesion.direccion}
+      zonaPropia={sesion.zona}
       seleccionadoInicial={paciente ? Number(paciente) : undefined}
     />
   );

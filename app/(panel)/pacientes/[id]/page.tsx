@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ButtonLink } from "@/components/ui/button";
 import { CARD } from "@/components/ui/estilos";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { requerirSesion } from "@/lib/auth";
+import { requerirSesion, yaSeTraslado } from "@/lib/auth";
 import {
   estanciasPorCobrar,
   insumosParaCargo,
@@ -75,7 +75,7 @@ async function Expediente({ params }: Props) {
   }
   const [paciente, { estancias, cargos }, zonas, cirugias, insumos, tarifas, porCobrar] =
     datos;
-  // RLS: tampoco existe si es de otra zona
+  // RLS: tampoco existe si nunca estuvo en la zona de la cuenta
   if (!paciente) notFound();
 
   const ahora = marcaActual();
@@ -83,6 +83,9 @@ async function Expediente({ params }: Props) {
   const cuenta = calcularCuenta(estancias, cargos);
   const estado = ESTADO_PACIENTE[paciente.estado];
   const conAlta = paciente.estado === "alta";
+  // Registro de una zona anterior: solo lectura y, por RLS, solo lo de ahí
+  const trasladado = yaSeTraslado(sesion, paciente);
+  const zonaPropia = sesion.zona ? (nombresZona[sesion.zona] ?? sesion.zona) : "";
 
   // Tarifas de las zonas donde ha estado, y horas que lleva (o llevó) en cada una
   const zonasVisitadas = new Set(estancias.map((e) => e.zona_slug));
@@ -90,8 +93,9 @@ async function Expediente({ params }: Props) {
   for (const e of estancias) {
     horasSugeridas[e.zona_slug] = horasACobrar(minutosEntre(e.entrada, e.salida, ahora));
   }
-  const puedeCargar = !conAlta || sesion.direccion;
-  const puedeProgramar = !conAlta && (sesion.direccion || sesion.zona === "quirofano");
+  const puedeCargar = !trasladado && (!conAlta || sesion.direccion);
+  const puedeProgramar =
+    !trasladado && !conAlta && (sesion.direccion || sesion.zona === "quirofano");
 
   return (
     <>
@@ -105,10 +109,12 @@ async function Expediente({ params }: Props) {
         titleAddon={<StatusBadge tone={estado.tone}>{estado.label}</StatusBadge>}
         actions={
           <>
-            <ButtonLink href={`/pacientes/${id}/editar`} variant="secondary" icon="edit">
-              Editar
-            </ButtonLink>
-            {conAlta ? null : (
+            {trasladado ? null : (
+              <ButtonLink href={`/pacientes/${id}/editar`} variant="secondary" icon="edit">
+                Editar
+              </ButtonLink>
+            )}
+            {conAlta || trasladado ? null : (
               <>
                 <Trasladar
                   pacienteId={id}
@@ -119,7 +125,7 @@ async function Expediente({ params }: Props) {
               </>
             )}
             <ButtonLink href={`/pacientes/${id}/cuenta`} variant="secondary" icon="receipt_long">
-              {conAlta ? "Cuenta final" : "Ver cuenta"}
+              {trasladado ? "Imprimir consumo" : conAlta ? "Cuenta final" : "Ver cuenta"}
             </ButtonLink>
             {puedeCargar ? (
               <RegistrarCargo
@@ -134,6 +140,16 @@ async function Expediente({ params }: Props) {
           </>
         }
       />
+
+      {trasladado ? (
+        <p className={`${CARD} p-4 text-body-md text-on-surface-variant`}>
+          {conAlta
+            ? "Este paciente ya fue dado de alta."
+            : `Este paciente se trasladó a ${nombresZona[paciente.zona_slug] ?? "otra zona"}.`}{" "}
+          Aquí queda el registro de su paso por {zonaPropia} y lo que se gastó ahí. Es solo de
+          consulta.
+        </p>
+      ) : null}
 
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className={`${CARD} flex flex-col gap-4 p-5`}>
@@ -176,7 +192,9 @@ async function Expediente({ params }: Props) {
         </div>
 
         <div className={`${CARD} flex flex-col gap-3 p-5`}>
-          <h2 className="text-title-lg text-on-surface">Recorrido por zonas</h2>
+          <h2 className="text-title-lg text-on-surface">
+            {trasladado ? `Estancia en ${zonaPropia}` : "Recorrido por zonas"}
+          </h2>
           {estancias.length > 0 ? (
             <ol className="flex flex-col divide-y divide-outline-variant/40">
               {cuenta.grupos.map(({ estancia, totales }) => (
@@ -213,55 +231,57 @@ async function Expediente({ params }: Props) {
         </div>
       </section>
 
-      <section aria-labelledby="cirugias" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="cirugias" className="text-title-lg text-on-surface">
-            Cirugías
-          </h2>
-          {puedeProgramar ? (
-            <ButtonLink href={`/cirugias/nueva?paciente=${id}`} variant="secondary" icon="add">
-              Programar cirugía
-            </ButtonLink>
-          ) : null}
-        </div>
-        {cirugias.length > 0 ? (
-          <ul className={`${CARD} divide-y divide-outline-variant/40`}>
-            {cirugias.map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={`/cirugias/${c.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-container-low/60"
-                >
-                  <span>
-                    <span className="block text-body-md font-medium text-on-surface">
-                      {c.procedimiento}
+      {trasladado && cirugias.length === 0 ? null : (
+        <section aria-labelledby="cirugias" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="cirugias" className="text-title-lg text-on-surface">
+              Cirugías
+            </h2>
+            {puedeProgramar ? (
+              <ButtonLink href={`/cirugias/nueva?paciente=${id}`} variant="secondary" icon="add">
+                Programar cirugía
+              </ButtonLink>
+            ) : null}
+          </div>
+          {cirugias.length > 0 ? (
+            <ul className={`${CARD} divide-y divide-outline-variant/40`}>
+              {cirugias.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    href={`/cirugias/${c.id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-surface-container-low/60"
+                  >
+                    <span>
+                      <span className="block text-body-md font-medium text-on-surface">
+                        {c.procedimiento}
+                      </span>
+                      <span className="text-body-sm text-on-surface-variant">
+                        {formatoFecha(c.fecha)}
+                        {c.inicio
+                          ? ` · ${formatoDuracion(minutosEntre(c.inicio, c.fin, ahora))} de tiempo quirúrgico`
+                          : c.hora
+                            ? ` · ${formatoHora(c.hora)} hrs`
+                            : ""}
+                      </span>
                     </span>
-                    <span className="text-body-sm text-on-surface-variant">
-                      {formatoFecha(c.fecha)}
-                      {c.inicio
-                        ? ` · ${formatoDuracion(minutosEntre(c.inicio, c.fin, ahora))} de tiempo quirúrgico`
-                        : c.hora
-                          ? ` · ${formatoHora(c.hora)} hrs`
-                          : ""}
-                    </span>
-                  </span>
-                  <StatusBadge compact tone={ESTADO_CIRUGIA[c.estado].tone}>
-                    {ESTADO_CIRUGIA[c.estado].label}
-                  </StatusBadge>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={`${CARD} p-5 text-body-md text-on-surface-variant`}>Sin cirugías.</p>
-        )}
-      </section>
+                    <StatusBadge compact tone={ESTADO_CIRUGIA[c.estado].tone}>
+                      {ESTADO_CIRUGIA[c.estado].label}
+                    </StatusBadge>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className={`${CARD} p-5 text-body-md text-on-surface-variant`}>Sin cirugías.</p>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="cuenta" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="cuenta" className="text-title-lg text-on-surface">
-              Cuenta por zona
+              {trasladado ? `Lo que se gastó en ${zonaPropia}` : "Cuenta por zona"}
             </h2>
             <p className="text-body-sm text-on-surface-variant">
               El material lleva IVA (16 %); los medicamentos no, por ley.
@@ -273,13 +293,16 @@ async function Expediente({ params }: Props) {
           conAlta={conAlta}
           esDireccion={sesion.direccion}
           estancias={porCobrar}
-          sinCargar={sinCargar}
+          // La zona anterior ya no puede registrar cargos
+          sinCargar={trasladado ? [] : sinCargar}
           nombresZona={nombresZona}
         />
         <TablaCuenta
           cuenta={cuenta}
           nombresZona={nombresZona}
-          zonasEditables={sesion.direccion ? "todas" : sesion.zona ? [sesion.zona] : []}
+          zonasEditables={
+            trasladado ? null : sesion.direccion ? "todas" : sesion.zona ? [sesion.zona] : []
+          }
           ahora={ahora}
         />
         {cargos.length > 0 ? (

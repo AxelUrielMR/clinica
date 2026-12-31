@@ -7,19 +7,22 @@ const COLUMNAS =
   "id, zona_slug, nombre, edad, sexo, tipo_sangre, expediente, medico, estado, ingreso, hora_ingreso, notas";
 
 /**
- * Pacientes que la cuenta puede ver (RLS: Dirección todos, cada zona los
- * suyos), del ingreso más reciente al más antiguo.
+ * Pacientes que la cuenta puede ver (RLS: Dirección todos, cada zona los que
+ * tiene o tuvo), del ingreso más reciente al más antiguo. Con `zonaActual`,
+ * solo los que están ahora en esa zona: a los trasladados no se les puede
+ * cargar nada.
  */
-export async function listarPacientes() {
+export async function listarPacientes({ zonaActual }: { zonaActual?: string | null } = {}) {
   const supabase = await crearClienteSupabase();
-  const { data, error } = await supabase
+  let consulta = supabase
     .from("pacientes")
     .select(COLUMNAS)
     .order("ingreso", { ascending: false })
     .order("id", { ascending: false })
     // Tope de filas de Supabase por consulta; la lupa busca entre estos
-    .limit(1000)
-    .overrideTypes<Paciente[], { merge: false }>();
+    .limit(1000);
+  if (zonaActual) consulta = consulta.eq("zona_slug", zonaActual);
+  const { data, error } = await consulta.overrideTypes<Paciente[], { merge: false }>();
   if (error) throw new Error(mensajeError(error));
   return data;
 }
@@ -38,8 +41,8 @@ export async function leerPaciente(id: number) {
 
 /**
  * Para el Inicio: pacientes sin alta y los que ingresaron hoy (`hoy`,
- * YYYY-MM-DD). RLS deja a cada zona contar solo los suyos; `zona` filtra
- * además (la zona de la cuenta; null en Dirección).
+ * YYYY-MM-DD). `zona` es la de la cuenta (null en Dirección) y deja fuera a
+ * los que ya se trasladaron, que RLS sí deja ver.
  */
 export async function resumenPacientes(hoy: string, zona: string | null) {
   const supabase = await crearClienteSupabase();

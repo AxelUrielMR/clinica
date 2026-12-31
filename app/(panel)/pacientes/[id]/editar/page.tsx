@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { PatientForm } from "@/components/pacientes/patient-form";
-import { requerirSesion } from "@/lib/auth";
+import { requerirSesion, yaSeTraslado } from "@/lib/auth";
 import { leerPaciente } from "@/lib/pacientes";
 import { listarZonas } from "@/lib/zonas";
 import { ahoraEnMexico } from "@/lib/vales-formato";
@@ -47,8 +47,9 @@ async function Formulario({ params }: Props) {
       </p>
     );
   }
-  // RLS: tampoco existe si es de otra zona
-  if (!paciente) notFound();
+  // RLS: tampoco existe si nunca estuvo en la zona. Si ya se trasladó, lo
+  // edita la zona donde está.
+  if (!paciente || yaSeTraslado(sesion, paciente)) notFound();
 
   // Una cuenta de zona no puede moverlo a otra; Dirección sí.
   const zonaFija = !sesion.direccion;

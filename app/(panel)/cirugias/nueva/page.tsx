@@ -43,7 +43,7 @@ async function Formulario({ searchParams }: Props) {
 
   let pacientes;
   try {
-    pacientes = await listarPacientes();
+    pacientes = await listarPacientes({ zonaActual: sesion.zona });
   } catch (error) {
     return (
       <p role="alert" className="text-body-md text-error">
